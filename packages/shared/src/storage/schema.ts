@@ -1,0 +1,34 @@
+/** Current schema revision stored in SQLite `PRAGMA user_version`. */
+export const SCHEMA_VERSION = 1;
+
+export const KV_ID_STATE = 'idState';
+export const KV_SYNC_CURSOR = 'syncCursor';
+
+/** Shared DDL — desktop (node:sqlite) and mobile (expo-sqlite) both run this. */
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY NOT NULL,
+  kind TEXT NOT NULL,
+  parent_id INTEGER,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  tags TEXT NOT NULL DEFAULT '[]',
+  cited_in TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  deleted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_notes_kind ON notes(kind);
+CREATE INDEX IF NOT EXISTS idx_notes_parent_id ON notes(parent_id);
+CREATE INDEX IF NOT EXISTS idx_notes_updated_at ON notes(updated_at);
+CREATE INDEX IF NOT EXISTS idx_notes_dirty ON notes(dirty);
+CREATE INDEX IF NOT EXISTS idx_notes_deleted_at ON notes(deleted_at);
+
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+);
+`;

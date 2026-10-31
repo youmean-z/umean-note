@@ -1,0 +1,22 @@
+{
+  "name": "umean-note",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal notes — Electron desktop + React Native, powered by umean",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "prepare": "npm run build -w @umean-note/shared",
+    "typecheck": "npm run typecheck -w @umean-note/shared && npm run typecheck -w @umean-note/desktop && npm run typecheck -w @umean-note/mobile",
+    "dev:desktop": "npm run dev -w @umean-note/desktop",
+    "dev:mobile": "npm run start -w @umean-note/mobile",
+    "build:desktop": "npm run build -w @umean-note/desktop",
+    "build:shared": "npm run build -w @umean-note/shared"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

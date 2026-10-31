@@ -1,0 +1,67 @@
+export type {
+  Note,
+  NoteId,
+  NoteKind,
+  NoteContent,
+  CreateNoteInput,
+  UpdateNoteInput,
+} from './types/note.js';
+export { emptyDoc } from './types/note.js';
+
+export type { NoteRepository, ListNotesOptions } from './storage/types.js';
+export { MemoryNoteRepository } from './storage/memory.js';
+export { SqliteNoteRepository } from './storage/sqlite.js';
+export type { SqlDriver, SqlValue } from './storage/sql.js';
+export { SCHEMA_SQL, SCHEMA_VERSION, KV_ID_STATE, KV_SYNC_CURSOR } from './storage/schema.js';
+export { migrateDatabase } from './storage/migrate.js';
+export { noteFromRow, noteToRowValues } from './storage/row.js';
+export type { NoteRow, SqlInsertValues } from './storage/row.js';
+export { SqliteIdStateStore } from './storage/idStateSqlite.js';
+export { readSyncCursor, writeSyncCursor } from './storage/syncCursor.js';
+
+export { NoteService } from './note/service.js';
+export { titleFromContent, UNTITLED_NOTE_TITLE } from './note/title.js';
+export {
+  filterNotesByQuery,
+  noteMatchesQuery,
+  plainTextFromContent,
+} from './note/search.js';
+export { appendSnippetContent, prepareSnippetBlocks } from './note/insert.js';
+
+export type { DeviceIdAllocator } from './id/allocator.js';
+export { LocalRandomAllocator } from './id/allocator.js';
+export type { IdGeneratorState, IdStateStore } from './id/store.js';
+export {
+  createDefaultIdStateStore,
+  createLocalStorageIdStateStore,
+  createMemoryIdStateStore,
+  emptyIdState,
+  normalizeIdState,
+} from './id/store.js';
+export {
+  ID_DEVICE_BITS,
+  ID_MAX_DEVICE,
+  ID_MAX_SEQ,
+  ID_MAX_TIMESTAMP,
+  ID_POOL_REFILL_AT,
+  ID_POOL_TARGET_SIZE,
+  ID_SEQ_BITS,
+  ID_SMALL_ROLLBACK_SECONDS,
+  ID_TIME_BITS,
+  SECONDS_YEAR0_TO_UNIX,
+} from './id/constants.js';
+export {
+  decodeId,
+  encodeId,
+  isDeviceId,
+  isNoteId,
+  randomDeviceId,
+  timestampFromYear0,
+} from './id/encode.js';
+export {
+  SnowflakeIdGenerator,
+  configureIdGenerator,
+  getIdGenerator,
+  nextId,
+  syncIdGenerator,
+} from './id/index.js';

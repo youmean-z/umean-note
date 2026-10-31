@@ -1,0 +1,171 @@
+import { useRef } from 'react';
+import 'umean/styles/rich.css';
+import { ActivityBar } from './components/ActivityBar';
+import { AiPanel } from './components/AiPanel';
+import { Bookshelf } from './components/Bookshelf';
+import { EditorPane } from './components/EditorPane';
+import { InsertPicker } from './components/InsertPicker';
+import { LayoutChrome } from './components/LayoutChrome';
+import { Sidebar } from './components/Sidebar';
+import { useAiPanelCollapsed } from './hooks/useAiPanelCollapsed';
+import { useAppTheme } from './hooks/useAppTheme';
+import { useLayoutMode } from './hooks/useLayoutMode';
+import { useLibrary } from './hooks/useLibrary';
+import { useNoteEditor } from './hooks/useNoteEditor';
+import { useSidebarCollapsed } from './hooks/useSidebarCollapsed';
+import type { EditorBridge } from './types';
+
+const idleEditor: EditorBridge = {
+  persistCurrent: async () => undefined,
+  cancelPendingSave: () => undefined,
+};
+
+export function App() {
+  const editorBridge = useRef<EditorBridge>(idleEditor);
+  const theme = useAppTheme();
+  const sidebar = useSidebarCollapsed();
+  const library = useLibrary(editorBridge);
+  const layout = useLayoutMode(library.workspace);
+  const aiPanel = useAiPanelCollapsed(library.workspace && layout.mode === 'normal');
+  const editor = useNoteEditor({
+    service: library.service,
+    activeId: library.activeId,
+    setActiveId: library.setActiveId,
+    ready: library.ready,
+    workspace: library.workspace,
+    headingMode: library.headingMode,
+    onSaved: library.refresh,
+    onRequestInsertSnippet: library.openInsertPicker,
+  });
+  editorBridge.current = {
+    persistCurrent: editor.persistCurrent,
+    cancelPendingSave: editor.cancelPendingSave,
+  };
+
+  const mode = layout.mode;
+  const showActivity = mode === 'normal';
+  const showSidebar = library.workspace && mode === 'normal';
+  const showAi =
+    library.workspace && (mode === 'split' || (mode === 'normal' && !aiPanel.collapsed));
+
+  const shellClass = [
+    'shell',
+    library.workspace ? '' : 'library-home',
+    mode === 'focus' ? 'layout-focus' : '',
+    mode === 'split' ? 'layout-split' : '',
+    showSidebar && sidebar.collapsed ? 'sidebar-collapsed' : '',
+    mode === 'normal' && aiPanel.collapsed ? 'ai-collapsed' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const rootClass = ['app-root', mode !== 'normal' ? `layout-${mode}` : '']
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className={rootClass}>
+      {showActivity ? (
+        <ActivityBar
+          section={library.section}
+          workspace={library.workspace}
+          layoutMode={mode}
+          sidebarCollapsed={sidebar.collapsed}
+          sidebarShortcut={sidebar.shortcut}
+          aiPanelCollapsed={aiPanel.collapsed}
+          aiPanelShortcut={aiPanel.shortcut}
+          focusShortcut={layout.focusShortcut}
+          splitShortcut={layout.splitShortcut}
+          themePref={theme.pref}
+          onSwitchSection={library.switchSection}
+          onToggleSidebar={sidebar.toggle}
+          onToggleAiPanel={aiPanel.toggle}
+          onToggleSplit={layout.toggleSplit}
+          onToggleFocus={layout.toggleFocus}
+          onCycleTheme={theme.cycle}
+        />
+      ) : null}
+
+      <div className={shellClass}>
+        {showSidebar ? (
+          <Sidebar
+            section={library.section}
+            collapsed={sidebar.collapsed}
+            items={library.sidebarItems}
+            allItems={library.items}
+            activeId={library.activeId}
+            bookTitle={library.activeBook?.title ?? null}
+            onCreate={() =>
+              void (library.section === 'snippets' ? library.onCreateSnippet() : library.onCreateNote())
+            }
+            onSelect={library.selectItem}
+            onRemove={(id) => void library.onRemove(id)}
+            onOpenCited={library.openCitedNote}
+            onBack={library.section === 'library' ? library.backToShelves : undefined}
+          />
+        ) : null}
+
+        <main className="editor-pane">
+          {library.workspace ? (
+            <EditorPane
+              section={library.section}
+              activeId={library.activeId}
+              sidebarCollapsed={mode === 'normal' && sidebar.collapsed}
+              sidebarShortcut={sidebar.shortcut}
+              hostRef={editor.hostRef}
+              onShowSidebar={sidebar.toggle}
+            />
+          ) : (
+            <Bookshelf
+              shelves={library.shelves}
+              books={library.books}
+              notes={library.notes}
+              onCreateShelf={() => void library.onCreateShelf()}
+              onCreateBook={(shelfId) => void library.onCreateBook(shelfId)}
+              onRename={(id, current, label) => void library.onRename(id, current, label)}
+              onRemove={(id) => void library.onRemove(id)}
+              onOpenBook={library.openBook}
+            />
+          )}
+        </main>
+
+        {showAi ? (
+          <AiPanel
+            collapsed={false}
+            shortcut={mode === 'split' ? layout.splitShortcut : aiPanel.shortcut}
+            onToggle={mode === 'split' ? layout.exitToNormal : aiPanel.close}
+            focusShortcut={mode === 'split' ? layout.focusShortcut : undefined}
+            onEnterFocus={mode === 'split' ? layout.enterFocus : undefined}
+            onEnterSplit={mode === 'normal' ? layout.enterSplit : undefined}
+            splitShortcut={mode === 'normal' ? layout.splitShortcut : undefined}
+          />
+        ) : null}
+      </div>
+
+      <LayoutChrome
+        mode={mode}
+        focusShortcut={layout.focusShortcut}
+        splitShortcut={layout.splitShortcut}
+        onExit={layout.exitToNormal}
+        onEnterSplit={layout.enterSplit}
+      />
+
+      {library.insertPickerOpen ? (
+        <InsertPicker
+          snippets={library.snippets}
+          onPick={(snippetId) => {
+            void editor.insertSnippet(snippetId).then((ok) => {
+              if (ok) {
+                library.closeInsertPicker();
+              }
+            });
+          }}
+          onClose={() => {
+            library.closeInsertPicker();
+            editor.restoreInsertCaret();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

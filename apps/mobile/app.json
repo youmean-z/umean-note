@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "umean-note",
+    "slug": "umean-note",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#F6F4EF"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "cn.youmean.umeannote"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F6F4EF"
+      },
+      "package": "cn.youmean.umeannote"
+    },
+    "plugins": []
+  }
+}
