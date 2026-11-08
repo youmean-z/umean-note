@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "prepare": "npm run build -w @umean-note/shared",
-    "typecheck": "npm run typecheck -w @umean-note/shared && npm run typecheck -w @umean-note/desktop && npm run typecheck -w @umean-note/mobile",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:desktop": "npm run dev -w @umean-note/desktop",
     "dev:mobile": "npm run start -w @umean-note/mobile",
     "build:desktop": "npm run build -w @umean-note/desktop",
