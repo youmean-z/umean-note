@@ -697,6 +697,15 @@ body {
   width: min(380px, calc(100% - 32px));
 }
 
+.modal-field {
+  display: block;
+  margin: 0 0 16px;
+}
+
+.modal-field .search-input {
+  margin: 0;
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;

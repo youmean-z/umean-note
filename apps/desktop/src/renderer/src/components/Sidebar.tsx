@@ -13,6 +13,7 @@ type SidebarProps = {
   bookTitle: string | null;
   onCreate: () => void;
   onSelect: (id: NoteId) => void;
+  onRename: (id: NoteId, current: string, label: string) => void;
   onRemove: (id: NoteId) => void;
   onOpenCited: (noteId: NoteId) => void;
   onBack?: () => void;
@@ -46,6 +47,7 @@ export function Sidebar({
   bookTitle,
   onCreate,
   onSelect,
+  onRename,
   onRemove,
   onOpenCited,
   onBack,
@@ -56,9 +58,15 @@ export function Sidebar({
   const filtered = useMemo(() => filterNotesByQuery(items, query), [items, query]);
   const emptyLabel = section === 'snippets' ? '还没有随记' : '这本书还没有笔记';
   const noMatchLabel = section === 'snippets' ? '没有匹配的随记' : '没有匹配的笔记';
+  const renameLabel = section === 'snippets' ? '随记名称' : '笔记标题';
 
   const menuItems: ContextMenuItem[] = menu
     ? [
+        {
+          id: 'rename',
+          label: '重命名',
+          onSelect: () => onRename(menu.item.id, menu.item.title, renameLabel),
+        },
         {
           id: 'delete',
           label: '删除',

@@ -137,7 +137,7 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
   const onCreateShelf = async () => {
     const shelf = await service.create({ kind: 'shelf', title: '新书架' });
     await refresh();
-    const name = renameWithPrompt(shelf.title, '书架名称');
+    const name = await renameWithPrompt(shelf.title, '书架名称');
     if (name) {
       await service.update(shelf.id, { title: name });
       await refresh();
@@ -147,7 +147,7 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
   const onCreateBook = async (shelfId: NoteId) => {
     const book = await service.create({ kind: 'book', title: '新书', parentId: shelfId });
     await refresh();
-    const name = renameWithPrompt(book.title, '书名');
+    const name = await renameWithPrompt(book.title, '书名');
     if (name) {
       await service.update(book.id, { title: name });
       await refresh();
@@ -155,7 +155,7 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
   };
 
   const onRename = async (id: NoteId, current: string, label: string) => {
-    const name = renameWithPrompt(current, label);
+    const name = await renameWithPrompt(current, label);
     if (!name) {
       return;
     }

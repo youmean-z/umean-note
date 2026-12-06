@@ -6,6 +6,7 @@ import { Bookshelf } from './components/Bookshelf';
 import { EditorPane } from './components/EditorPane';
 import { InsertPicker } from './components/InsertPicker';
 import { LayoutChrome } from './components/LayoutChrome';
+import { PromptHost } from './components/PromptHost';
 import { Sidebar } from './components/Sidebar';
 import { useAiPanelCollapsed } from './hooks/useAiPanelCollapsed';
 import { useAppTheme } from './hooks/useAppTheme';
@@ -99,6 +100,7 @@ export function App() {
               void (library.section === 'snippets' ? library.onCreateSnippet() : library.onCreateNote())
             }
             onSelect={library.selectItem}
+            onRename={(id, current, label) => void library.onRename(id, current, label)}
             onRemove={(id) => void library.onRemove(id)}
             onOpenCited={library.openCitedNote}
             onBack={library.section === 'library' ? library.backToShelves : undefined}
@@ -166,6 +168,8 @@ export function App() {
           }}
         />
       ) : null}
+
+      <PromptHost />
     </div>
   );
 }
