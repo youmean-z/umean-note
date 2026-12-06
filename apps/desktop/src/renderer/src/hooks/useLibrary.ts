@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
-import type { Note, NoteId } from '@umean-note/shared';
+import { sortByOrder, type Note, type NoteId } from '@umean-note/shared';
 import { createNoteService } from '../lib/noteService';
 import { renameWithPrompt } from '../lib/prompt';
 import type { EditorBridge, HeadingMode, Section } from '../types';
@@ -17,10 +17,14 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
   const workspace = section === 'snippets' || inBook;
   const headingMode: HeadingMode = section === 'snippets' ? 'chunk' : 'document';
 
-  const shelves = useMemo(
-    () => items.filter((item) => item.kind === 'shelf').sort((a, b) => a.title.localeCompare(b.title, 'zh')),
+  const libraryRoot = useMemo(
+    () => items.find((item) => item.kind === 'library') ?? null,
     [items],
   );
+  const shelves = useMemo(() => {
+    const list = items.filter((item) => item.kind === 'shelf');
+    return sortByOrder(list, libraryRoot?.childOrder ?? []);
+  }, [items, libraryRoot?.childOrder]);
   const snippets = useMemo(
     () => items.filter((item) => item.kind === 'snippet'),
     [items],
@@ -33,11 +37,11 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     () => items.filter((item) => item.kind === 'note'),
     [items],
   );
-  const bookNotes = useMemo(
-    () => notes.filter((item) => item.parentId === activeBookId),
-    [notes, activeBookId],
-  );
   const activeBook = items.find((item) => item.id === activeBookId) ?? null;
+  const bookNotes = useMemo(() => {
+    const list = notes.filter((item) => item.parentId === activeBookId);
+    return sortByOrder(list, activeBook?.childOrder ?? []);
+  }, [notes, activeBookId, activeBook?.childOrder]);
   const sidebarItems = section === 'snippets' ? snippets : bookNotes;
 
   const refresh = useCallback(async () => {
@@ -73,10 +77,14 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
 
   const openBook = (bookId: NoteId) => {
     void editorRef.current.persistCurrent();
-    const first = items.find((item) => item.kind === 'note' && item.parentId === bookId);
+    const book = items.find((item) => item.id === bookId && item.kind === 'book');
+    const ordered = sortByOrder(
+      items.filter((item) => item.kind === 'note' && item.parentId === bookId),
+      book?.childOrder ?? [],
+    );
     setSection('library');
     setActiveBookId(bookId);
-    setActiveId(first?.id ?? null);
+    setActiveId(ordered[0]?.id ?? null);
   };
 
   const backToShelves = () => {
@@ -105,8 +113,7 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     if (next === 'snippets') {
       setActiveId(snippets[0]?.id ?? null);
     } else if (activeBookId) {
-      const first = notes.find((item) => item.parentId === activeBookId);
-      setActiveId(first?.id ?? null);
+      setActiveId(bookNotes[0]?.id ?? null);
     } else {
       setActiveId(null);
     }
@@ -179,10 +186,63 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     if (section === 'snippets') {
       setActiveId(list.find((item) => item.kind === 'snippet')?.id ?? null);
     } else if (activeBookId) {
-      setActiveId(
-        list.find((item) => item.kind === 'note' && item.parentId === activeBookId)?.id ?? null,
+      const book = list.find((item) => item.id === activeBookId);
+      const ordered = sortByOrder(
+        list.filter((item) => item.kind === 'note' && item.parentId === activeBookId),
+        book?.childOrder ?? [],
       );
+      setActiveId(ordered[0]?.id ?? null);
     }
+  };
+
+  const onMoveShelf = async (id: NoteId, delta: -1 | 1) => {
+    const index = shelves.findIndex((item) => item.id === id);
+    if (index < 0) {
+      return;
+    }
+    const toIndex = index + delta;
+    if (toIndex < 0 || toIndex >= shelves.length) {
+      return;
+    }
+    await service.moveShelf(id, toIndex);
+    await refresh();
+  };
+
+  const onMoveBook = async (shelfId: NoteId, id: NoteId, delta: -1 | 1) => {
+    const shelf = items.find((item) => item.id === shelfId && item.kind === 'shelf');
+    if (!shelf) {
+      return;
+    }
+    const ordered = sortByOrder(
+      books.filter((item) => item.parentId === shelfId),
+      shelf.childOrder,
+    );
+    const index = ordered.findIndex((item) => item.id === id);
+    if (index < 0) {
+      return;
+    }
+    const toIndex = index + delta;
+    if (toIndex < 0 || toIndex >= ordered.length) {
+      return;
+    }
+    await service.moveChild(shelfId, id, toIndex);
+    await refresh();
+  };
+
+  const onMoveNote = async (id: NoteId, delta: -1 | 1) => {
+    if (!activeBookId) {
+      return;
+    }
+    const index = bookNotes.findIndex((item) => item.id === id);
+    if (index < 0) {
+      return;
+    }
+    const toIndex = index + delta;
+    if (toIndex < 0 || toIndex >= bookNotes.length) {
+      return;
+    }
+    await service.moveChild(activeBookId, id, toIndex);
+    await refresh();
   };
 
   const openInsertPicker = () => {
@@ -223,6 +283,9 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     onCreateBook,
     onRename,
     onRemove,
+    onMoveShelf,
+    onMoveBook,
+    onMoveNote,
     openInsertPicker,
     closeInsertPicker,
   };

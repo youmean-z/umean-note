@@ -6,13 +6,19 @@ export type {
   CreateNoteInput,
   UpdateNoteInput,
 } from './types/note.js';
-export { emptyDoc } from './types/note.js';
+export { emptyDoc, LIBRARY_NOTE_ID } from './types/note.js';
 
 export type { NoteRepository, ListNotesOptions } from './storage/types.js';
 export { MemoryNoteRepository } from './storage/memory.js';
 export { SqliteNoteRepository } from './storage/sqlite.js';
 export type { SqlDriver, SqlValue } from './storage/sql.js';
-export { SCHEMA_SQL, SCHEMA_VERSION, KV_ID_STATE, KV_SYNC_CURSOR } from './storage/schema.js';
+export {
+  SCHEMA_SQL,
+  SCHEMA_VERSION,
+  KV_ID_STATE,
+  KV_SYNC_CURSOR,
+  KV_SHELF_ORDER,
+} from './storage/schema.js';
 export { migrateDatabase } from './storage/migrate.js';
 export { noteFromRow, noteToRowValues } from './storage/row.js';
 export type { NoteRow, SqlInsertValues } from './storage/row.js';
@@ -27,6 +33,7 @@ export {
   plainTextFromContent,
 } from './note/search.js';
 export { appendSnippetContent, prepareSnippetBlocks } from './note/insert.js';
+export { sortByOrder, moveId, appendId, removeId } from './note/order.js';
 
 export type { DeviceIdAllocator } from './id/allocator.js';
 export { LocalRandomAllocator } from './id/allocator.js';

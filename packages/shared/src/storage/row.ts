@@ -8,6 +8,7 @@ export type NoteRow = {
   content: string;
   tags: string;
   cited_in: string;
+  child_order: string;
   created_at: string;
   updated_at: string;
   version: number;
@@ -24,7 +25,24 @@ function parseJson<T>(raw: string, fallback: T): T {
 }
 
 function isNoteKind(value: string): value is NoteKind {
-  return value === 'shelf' || value === 'book' || value === 'note' || value === 'snippet';
+  return (
+    value === 'library' ||
+    value === 'shelf' ||
+    value === 'book' ||
+    value === 'note' ||
+    value === 'snippet'
+  );
+}
+
+function parseIdList(raw: string | undefined): NoteId[] {
+  if (!raw) {
+    return [];
+  }
+  const parsed = parseJson<unknown>(raw, []);
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.filter((item): item is number => typeof item === 'number' && Number.isFinite(item));
 }
 
 export function noteFromRow(row: NoteRow): Note {
@@ -37,6 +55,7 @@ export function noteFromRow(row: NoteRow): Note {
     content,
     tags: parseJson<string[]>(row.tags, []),
     citedIn: parseJson<NoteId[]>(row.cited_in, []),
+    childOrder: parseIdList(row.child_order),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     version: row.version,
@@ -54,6 +73,7 @@ export function noteToRowValues(note: Note): SqlInsertValues {
     content: JSON.stringify(note.content),
     tags: JSON.stringify(note.tags),
     cited_in: JSON.stringify(note.citedIn),
+    child_order: JSON.stringify(note.childOrder),
     created_at: note.createdAt,
     updated_at: note.updatedAt,
     version: note.version,
@@ -70,6 +90,7 @@ export type SqlInsertValues = {
   content: string;
   tags: string;
   cited_in: string;
+  child_order: string;
   created_at: string;
   updated_at: string;
   version: number;

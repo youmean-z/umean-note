@@ -1,29 +1,22 @@
 # umean-note
 
-个人笔记应用骨架：基于 [umean](https://cnb.cool/youmean/share/umean/umean) 编辑器核心，Electron 桌面端 + Expo/React Native 移动端，共享笔记领域模型。
+个人笔记应用：桌面端与手机端共用同一套笔记内容，本地保存，随时读写。
 
-## 架构
+## 怎么组织
 
-```text
-umean-note/
-  packages/
-    shared/          # 笔记模型、仓储接口、内存实现、NoteService
-  apps/
-    desktop/         # Electron + Vite + React + umean/web
-    mobile/          # Expo + TenTap + umean/tentap
-```
+笔记按三层摆放：
 
-| 层 | 包 | 说明 |
-|---|---|---|
-| 共享核心 | `@umean-note/shared` | `Note` / `NoteContent`(TipTap JSON) / `NoteRepository` / `NoteService` |
-| 桌面 | `@umean-note/desktop` | `umean/web` 的 `createEditor` |
-| 手机 | `@umean-note/mobile` | `umean/tentap` + `editor-html` |
+**书架 → 书 → 文章**
 
-正文唯一真相：**TipTap `JSONContent`**。两端 UI 不共享，业务与存储协议共享。
+- 书架：像书架上的一层
+- 书：某一层上的一本书
+- 文章：书里的一篇正文
 
-当前存储为 `MemoryNoteRepository`（进程内），后续可替换为文件 / SQLite 适配器，不必改 UI。
+另外还有**随记**：短片段，可在写文章时插入（桌面端输入 `/`）。
 
-## 快速开始
+书架、书、文章的顺序可以自己调整（桌面端右键「上移 / 下移」）。
+
+## 怎么用
 
 需要 Node.js ≥ 20。
 
@@ -31,15 +24,13 @@ umean-note/
 npm install
 ```
 
-`prepare` 会自动编译 `@umean-note/shared`。
-
 ### 桌面端
 
 ```bash
 npm run dev:desktop
 ```
 
-### 移动端
+### 手机端
 
 ```bash
 npm run dev:mobile
@@ -50,15 +41,3 @@ npm run dev:mobile
 ```bash
 npm run typecheck
 ```
-
-## 依赖关系
-
-- 编辑器：`umean@^0.3.0`
-- 桌面渲染：React 19 + electron-vite
-- 移动：Expo 57 + `@10play/tentap-editor`
-
-## 下一步（建议）
-
-1. Desktop：本地文件 / SQLite 仓储实现  
-2. Mobile：JSON ↔ TenTap 桥接读写与自动保存  
-3. 可选：云同步协议放进 `packages/shared`

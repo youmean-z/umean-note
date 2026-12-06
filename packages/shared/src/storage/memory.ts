@@ -25,6 +25,7 @@ export class MemoryNoteRepository implements NoteRepository {
     for (const note of seed) {
       this.notes.set(note.id, {
         ...note,
+        childOrder: note.childOrder ?? [],
         version: note.version ?? 1,
         dirty: note.dirty ?? true,
         deletedAt: note.deletedAt ?? null,
@@ -62,6 +63,7 @@ export class MemoryNoteRepository implements NoteRepository {
       content,
       tags: input.tags ?? [],
       citedIn: input.citedIn ?? [],
+      childOrder: input.childOrder ?? [],
       createdAt: stamp,
       updatedAt: stamp,
       version: input.version ?? 1,
@@ -88,6 +90,7 @@ export class MemoryNoteRepository implements NoteRepository {
       content: patch.content ?? existing.content,
       tags: patch.tags ?? existing.tags,
       citedIn: patch.citedIn ?? existing.citedIn,
+      childOrder: patch.childOrder ?? existing.childOrder,
       updatedAt: nowIso(),
       version: patch.version !== undefined ? patch.version : existing.version + 1,
       dirty: patch.dirty !== undefined ? patch.dirty : remoteApply ? false : true,

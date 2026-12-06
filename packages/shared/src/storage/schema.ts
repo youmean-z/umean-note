@@ -1,8 +1,10 @@
 /** Current schema revision stored in SQLite `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 3;
 
 export const KV_ID_STATE = 'idState';
 export const KV_SYNC_CURSOR = 'syncCursor';
+/** @deprecated Migrated into library note childOrder in schema v3. */
+export const KV_SHELF_ORDER = 'shelfOrder';
 
 /** Shared DDL — desktop (node:sqlite) and mobile (expo-sqlite) both run this. */
 export const SCHEMA_SQL = `
@@ -14,6 +16,7 @@ CREATE TABLE IF NOT EXISTS notes (
   content TEXT NOT NULL,
   tags TEXT NOT NULL DEFAULT '[]',
   cited_in TEXT NOT NULL DEFAULT '[]',
+  child_order TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 1,

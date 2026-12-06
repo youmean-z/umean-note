@@ -15,6 +15,7 @@ type SidebarProps = {
   onSelect: (id: NoteId) => void;
   onRename: (id: NoteId, current: string, label: string) => void;
   onRemove: (id: NoteId) => void;
+  onMove?: (id: NoteId, delta: -1 | 1) => void;
   onOpenCited: (noteId: NoteId) => void;
   onBack?: () => void;
 };
@@ -49,6 +50,7 @@ export function Sidebar({
   onSelect,
   onRename,
   onRemove,
+  onMove,
   onOpenCited,
   onBack,
 }: SidebarProps) {
@@ -59,6 +61,7 @@ export function Sidebar({
   const emptyLabel = section === 'snippets' ? '还没有随记' : '这本书还没有笔记';
   const noMatchLabel = section === 'snippets' ? '没有匹配的随记' : '没有匹配的笔记';
   const renameLabel = section === 'snippets' ? '随记名称' : '笔记标题';
+  const canReorder = section === 'library' && typeof onMove === 'function';
 
   const menuItems: ContextMenuItem[] = menu
     ? [
@@ -67,6 +70,20 @@ export function Sidebar({
           label: '重命名',
           onSelect: () => onRename(menu.item.id, menu.item.title, renameLabel),
         },
+        ...(canReorder
+          ? [
+              {
+                id: 'move-up',
+                label: '上移',
+                onSelect: () => onMove?.(menu.item.id, -1),
+              },
+              {
+                id: 'move-down',
+                label: '下移',
+                onSelect: () => onMove?.(menu.item.id, 1),
+              },
+            ]
+          : []),
         {
           id: 'delete',
           label: '删除',

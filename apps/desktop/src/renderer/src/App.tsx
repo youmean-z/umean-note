@@ -102,6 +102,11 @@ export function App() {
             onSelect={library.selectItem}
             onRename={(id, current, label) => void library.onRename(id, current, label)}
             onRemove={(id) => void library.onRemove(id)}
+            onMove={
+              library.section === 'library'
+                ? (id, delta) => void library.onMoveNote(id, delta)
+                : undefined
+            }
             onOpenCited={library.openCitedNote}
             onBack={library.section === 'library' ? library.backToShelves : undefined}
           />
@@ -126,6 +131,8 @@ export function App() {
               onCreateBook={(shelfId) => void library.onCreateBook(shelfId)}
               onRename={(id, current, label) => void library.onRename(id, current, label)}
               onRemove={(id) => void library.onRemove(id)}
+              onMoveShelf={(id, delta) => void library.onMoveShelf(id, delta)}
+              onMoveBook={(shelfId, id, delta) => void library.onMoveBook(shelfId, id, delta)}
               onOpenBook={library.openBook}
             />
           )}

@@ -16,7 +16,7 @@ function nowIso(): string {
 }
 
 const NOTE_COLUMNS = `
-  id, kind, parent_id, title, content, tags, cited_in,
+  id, kind, parent_id, title, content, tags, cited_in, child_order,
   created_at, updated_at, version, dirty, deleted_at
 `;
 
@@ -56,6 +56,7 @@ export class SqliteNoteRepository implements NoteRepository {
       content,
       tags: input.tags ?? [],
       citedIn: input.citedIn ?? [],
+      childOrder: input.childOrder ?? [],
       createdAt: stamp,
       updatedAt: stamp,
       version: input.version ?? 1,
@@ -65,9 +66,9 @@ export class SqliteNoteRepository implements NoteRepository {
     const values = noteToRowValues(note);
     await this.db.run(
       `INSERT INTO notes (
-        id, kind, parent_id, title, content, tags, cited_in,
+        id, kind, parent_id, title, content, tags, cited_in, child_order,
         created_at, updated_at, version, dirty, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         values.id,
         values.kind,
@@ -76,6 +77,7 @@ export class SqliteNoteRepository implements NoteRepository {
         values.content,
         values.tags,
         values.cited_in,
+        values.child_order,
         values.created_at,
         values.updated_at,
         values.version,
@@ -106,6 +108,7 @@ export class SqliteNoteRepository implements NoteRepository {
       content: patch.content ?? existing.content,
       tags: patch.tags ?? existing.tags,
       citedIn: patch.citedIn ?? existing.citedIn,
+      childOrder: patch.childOrder ?? existing.childOrder,
       updatedAt: nowIso(),
       version: patch.version !== undefined ? patch.version : existing.version + 1,
       dirty: patch.dirty !== undefined ? patch.dirty : remoteApply ? false : true,
@@ -114,7 +117,7 @@ export class SqliteNoteRepository implements NoteRepository {
     const values = noteToRowValues(next);
     await this.db.run(
       `UPDATE notes SET
-        parent_id = ?, title = ?, content = ?, tags = ?, cited_in = ?,
+        parent_id = ?, title = ?, content = ?, tags = ?, cited_in = ?, child_order = ?,
         updated_at = ?, version = ?, dirty = ?, deleted_at = ?
       WHERE id = ?`,
       [
@@ -123,6 +126,7 @@ export class SqliteNoteRepository implements NoteRepository {
         values.content,
         values.tags,
         values.cited_in,
+        values.child_order,
         values.updated_at,
         values.version,
         values.dirty,

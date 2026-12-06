@@ -1,13 +1,157 @@
-import { SCHEMA_SQL, SCHEMA_VERSION } from './schema.js';
+import { LIBRARY_NOTE_ID } from '../types/note.js';
+import { SCHEMA_SQL, SCHEMA_VERSION, KV_SHELF_ORDER } from './schema.js';
 import type { SqlDriver } from './sql.js';
+
+type MigrateRow = {
+  id: number;
+  kind: string;
+  parent_id: number | null;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+function byUpdatedDesc(a: MigrateRow, b: MigrateRow): number {
+  return b.updated_at.localeCompare(a.updated_at);
+}
+
+function parseIdList(raw: string | undefined): number[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter((item): item is number => typeof item === 'number' && Number.isFinite(item));
+  } catch {
+    return [];
+  }
+}
+
+async function backfillChildOrders(db: SqlDriver): Promise<void> {
+  const rows = await db.all<MigrateRow>(
+    `SELECT id, kind, parent_id, updated_at, deleted_at FROM notes WHERE deleted_at IS NULL`,
+  );
+  const shelves = rows.filter((row) => row.kind === 'shelf').sort(byUpdatedDesc);
+  const books = rows.filter((row) => row.kind === 'book').sort(byUpdatedDesc);
+  const notes = rows.filter((row) => row.kind === 'note').sort(byUpdatedDesc);
+
+  await db.run(
+    `INSERT INTO kv (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [KV_SHELF_ORDER, JSON.stringify(shelves.map((row) => row.id))],
+  );
+
+  for (const shelf of shelves) {
+    const childIds = books.filter((book) => book.parent_id === shelf.id).map((book) => book.id);
+    await db.run(`UPDATE notes SET child_order = ? WHERE id = ?`, [
+      JSON.stringify(childIds),
+      shelf.id,
+    ]);
+  }
+
+  for (const book of books) {
+    const childIds = notes.filter((note) => note.parent_id === book.id).map((note) => note.id);
+    await db.run(`UPDATE notes SET child_order = ? WHERE id = ?`, [
+      JSON.stringify(childIds),
+      book.id,
+    ]);
+  }
+}
+
+async function migrateToV2(db: SqlDriver): Promise<void> {
+  const cols = await db.all<{ name: string }>(`PRAGMA table_info(notes)`);
+  const hasChildOrder = cols.some((col) => col.name === 'child_order');
+  if (!hasChildOrder) {
+    await db.exec(`ALTER TABLE notes ADD COLUMN child_order TEXT NOT NULL DEFAULT '[]'`);
+  }
+  await backfillChildOrders(db);
+}
+
+async function migrateToV3(db: SqlDriver): Promise<void> {
+  const existing = await db.get<{ id: number }>(
+    `SELECT id FROM notes WHERE kind = 'library' AND deleted_at IS NULL LIMIT 1`,
+  );
+  if (existing) {
+    await db.run(`DELETE FROM kv WHERE key = ?`, [KV_SHELF_ORDER]);
+    return;
+  }
+
+  const kv = await db.get<{ value: string }>(`SELECT value FROM kv WHERE key = ?`, [
+    KV_SHELF_ORDER,
+  ]);
+  let shelfIds = parseIdList(kv?.value);
+  if (shelfIds.length === 0) {
+    const shelves = await db.all<{ id: number; updated_at: string }>(
+      `SELECT id, updated_at FROM notes WHERE kind = 'shelf' AND deleted_at IS NULL ORDER BY updated_at DESC`,
+    );
+    shelfIds = shelves.map((row) => row.id);
+  }
+
+  const taken = await db.get<{ id: number }>(`SELECT id FROM notes WHERE id = ?`, [
+    LIBRARY_NOTE_ID,
+  ]);
+  const stamp = new Date().toISOString();
+  const libraryId = taken ? null : LIBRARY_NOTE_ID;
+
+  if (libraryId != null) {
+    await db.run(
+      `INSERT INTO notes (
+        id, kind, parent_id, title, content, tags, cited_in, child_order,
+        created_at, updated_at, version, dirty, deleted_at
+      ) VALUES (?, 'library', NULL, 'Library', ?, '[]', '[]', ?, ?, ?, 1, 1, NULL)`,
+      [
+        libraryId,
+        JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }),
+        JSON.stringify(shelfIds),
+        stamp,
+        stamp,
+      ],
+    );
+  } else {
+    // id=1 occupied — allocate a fresh snowflake-unrelated high id via max+1 fallback
+    const maxRow = await db.get<{ max_id: number | null }>(`SELECT MAX(id) AS max_id FROM notes`);
+    const fallbackId = Math.max((maxRow?.max_id ?? 0) + 1, LIBRARY_NOTE_ID + 1);
+    await db.run(
+      `INSERT INTO notes (
+        id, kind, parent_id, title, content, tags, cited_in, child_order,
+        created_at, updated_at, version, dirty, deleted_at
+      ) VALUES (?, 'library', NULL, 'Library', ?, '[]', '[]', ?, ?, ?, 1, 1, NULL)`,
+      [
+        fallbackId,
+        JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }),
+        JSON.stringify(shelfIds),
+        stamp,
+        stamp,
+      ],
+    );
+  }
+
+  await db.run(`DELETE FROM kv WHERE key = ?`, [KV_SHELF_ORDER]);
+}
 
 export async function migrateDatabase(db: SqlDriver): Promise<void> {
   await db.exec('PRAGMA foreign_keys = ON;');
   const row = await db.get<{ user_version: number }>('PRAGMA user_version');
-  const current = row?.user_version ?? 0;
+  let current = row?.user_version ?? 0;
+
   if (current >= SCHEMA_VERSION) {
     return;
   }
-  await db.exec(SCHEMA_SQL);
+
+  if (current === 0) {
+    await db.exec(SCHEMA_SQL);
+    current = 2;
+  }
+  if (current === 1) {
+    await migrateToV2(db);
+    current = 2;
+  }
+  if (current === 2) {
+    await migrateToV3(db);
+    current = 3;
+  }
+
   await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
 }

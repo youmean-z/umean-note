@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Note, NoteId } from '@umean-note/shared';
+import { sortByOrder, type Note, type NoteId } from '@umean-note/shared';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 
@@ -11,6 +11,8 @@ type BookshelfProps = {
   onCreateBook: (shelfId: NoteId) => void;
   onRename: (id: NoteId, current: string, label: string) => void;
   onRemove: (id: NoteId) => void;
+  onMoveShelf: (id: NoteId, delta: -1 | 1) => void;
+  onMoveBook: (shelfId: NoteId, id: NoteId, delta: -1 | 1) => void;
   onOpenBook: (bookId: NoteId) => void;
 };
 
@@ -49,6 +51,8 @@ export function Bookshelf({
   onCreateBook,
   onRename,
   onRemove,
+  onMoveShelf,
+  onMoveBook,
   onOpenBook,
 }: BookshelfProps) {
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -61,6 +65,16 @@ export function Bookshelf({
             id: 'rename',
             label: '重命名',
             onSelect: () => onRename(menu.target.id, menu.target.title, '书架名称'),
+          },
+          {
+            id: 'move-up',
+            label: '上移',
+            onSelect: () => onMoveShelf(menu.target.id, -1),
+          },
+          {
+            id: 'move-down',
+            label: '下移',
+            onSelect: () => onMoveShelf(menu.target.id, 1),
           },
           {
             id: 'create-book',
@@ -81,6 +95,24 @@ export function Bookshelf({
             onSelect: () => onRename(menu.target.id, menu.target.title, '书名'),
           },
           {
+            id: 'move-up',
+            label: '上移',
+            onSelect: () => {
+              if (menu.target.parentId != null) {
+                onMoveBook(menu.target.parentId, menu.target.id, -1);
+              }
+            },
+          },
+          {
+            id: 'move-down',
+            label: '下移',
+            onSelect: () => {
+              if (menu.target.parentId != null) {
+                onMoveBook(menu.target.parentId, menu.target.id, 1);
+              }
+            },
+          },
+          {
             id: 'delete',
             label: '删除',
             danger: true,
@@ -98,7 +130,10 @@ export function Bookshelf({
         </button>
       </div>
       {shelves.map((shelf) => {
-        const shelfBooks = books.filter((book) => book.parentId === shelf.id);
+        const shelfBooks = sortByOrder(
+          books.filter((book) => book.parentId === shelf.id),
+          shelf.childOrder,
+        );
         return (
           <section
             key={shelf.id}
