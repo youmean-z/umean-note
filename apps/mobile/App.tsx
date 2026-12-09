@@ -1,204 +1,171 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { RichText, useEditorBridge } from '@10play/tentap-editor';
-import { createTenTapBridges } from 'umean/tentap';
-import { editorHtml } from 'umean/tentap/editor-html';
-import type { Note, NoteId, NoteService } from '@umean-note/shared';
-import { getMobileNoteService } from './src/noteService';
+import type { Note, NoteId } from '@umean-note/shared';
+import { PromptModal } from './src/components/PromptModal';
+import { useMobileLibrary } from './src/hooks/useMobileLibrary';
+import { BooksScreen } from './src/screens/BooksScreen';
+import { EditorScreen } from './src/screens/EditorScreen';
+import { NotesScreen } from './src/screens/NotesScreen';
+import { ShelvesScreen } from './src/screens/ShelvesScreen';
+import { SnippetsScreen } from './src/screens/SnippetsScreen';
+import { colors } from './src/theme';
+
+type RenameState = {
+  id: NoteId;
+  title: string;
+  label: string;
+};
 
 export function App() {
-  const [service, setService] = useState<NoteService | null>(null);
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [activeId, setActiveId] = useState<NoteId | null>(null);
-  const [booted, setBooted] = useState(false);
+  const library = useMobileLibrary();
+  const [rename, setRename] = useState<RenameState | null>(null);
 
-  const editor = useEditorBridge({
-    customSource: editorHtml,
-    bridgeExtensions: createTenTapBridges({
-      headingPolicy: { mode: 'document' },
-    }),
-    autofocus: false,
-    avoidIosKeyboard: true,
-  });
-
-  const refresh = useCallback(async (svc: NoteService) => {
-    const list = await svc.list();
-    setNotes(list);
-    return list;
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const svc = await getMobileNoteService();
-      if (cancelled) {
-        return;
-      }
-      setService(svc);
-      let list = await refresh(svc);
-      if (list.length === 0) {
-        const note = await svc.create({
-          title: '移动端笔记',
-          content: {
-            type: 'doc',
-            content: [
-              {
-                type: 'heading',
-                attrs: { level: 1 },
-                content: [{ type: 'text', text: '移动端笔记' }],
-              },
-              {
-                type: 'paragraph',
-                content: [
-                  {
-                    type: 'text',
-                    text: '基于 umean/tentap。与桌面端共用 @umean-note/shared 与 TipTap JSON。',
-                  },
-                ],
-              },
-            ],
-          },
-        });
-        list = await refresh(svc);
-        setActiveId(note.id);
-      } else {
-        setActiveId(list[0]!.id);
-      }
-      setBooted(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [refresh]);
-
-  useEffect(() => {
-    if (!booted || !activeId || !service) {
-      return;
-    }
-    void service.get(activeId).then((note) => {
-      if (!note) {
-        return;
-      }
-      editor.setContent(
-        `<h1>${escapeHtml(note.title)}</h1><p>开始编辑…（架构阶段：列表与编辑器已接通）</p>`,
-      );
-    });
-  }, [activeId, booted, editor, service]);
-
-  const onCreate = async () => {
-    if (!service) {
-      return;
-    }
-    const note = await service.create();
-    await refresh(service);
-    setActiveId(note.id);
+  const openRename = (item: Note, label: string) => {
+    setRename({ id: item.id, title: item.title, label });
   };
+
+  if (!library.ready) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.boot}>
+          <StatusBar style="dark" />
+          <ActivityIndicator color={colors.accent} />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
         <StatusBar style="dark" />
-        <View style={styles.header}>
-          <Text style={styles.brand}>umean-note</Text>
-          <Pressable style={styles.btn} onPress={() => void onCreate()}>
-            <Text style={styles.btnText}>新建</Text>
-          </Pressable>
-        </View>
-        <View style={styles.body}>
-          <FlatList
-            style={styles.list}
-            data={notes}
-            keyExtractor={(item) => String(item.id)}
-            renderItem={({ item }) => (
-              <Pressable
-                style={[styles.item, item.id === activeId && styles.itemActive]}
-                onPress={() => setActiveId(item.id)}
-              >
-                <Text style={styles.itemTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
-              </Pressable>
-            )}
+
+        {library.screen === 'shelves' ? (
+          <ShelvesScreen
+            shelves={library.shelves}
+            onOpenShelf={library.openShelf}
+            onOpenSnippets={library.openSnippets}
+            onCreate={() => {
+              void library.createShelf().then((shelf) => {
+                if (shelf) {
+                  openRename(shelf, '书架名称');
+                }
+              });
+            }}
+            onRename={(item) => openRename(item, '书架名称')}
+            onDelete={(id) => void library.remove(id)}
+            onMove={(id, delta) => void library.moveShelf(id, delta)}
           />
-          <View style={styles.editor}>
-            <RichText editor={editor} />
-          </View>
-        </View>
+        ) : null}
+
+        {library.screen === 'books' && library.activeShelfId ? (
+          <BooksScreen
+            shelfTitle={library.activeShelf?.title ?? '书架'}
+            books={library.shelfBooks}
+            noteCount={(bookId) =>
+              library.items.filter((item) => item.kind === 'note' && item.parentId === bookId)
+                .length
+            }
+            onBack={library.backFromBooks}
+            onOpenBook={library.openBook}
+            onCreate={() => {
+              void library.createBook(library.activeShelfId!).then((book) => {
+                if (book) {
+                  openRename(book, '书名');
+                }
+              });
+            }}
+            onRename={(item) => openRename(item, '书名')}
+            onDelete={(id) => void library.remove(id)}
+            onMove={(id, delta) =>
+              void library.moveBook(library.activeShelfId!, id, delta)
+            }
+          />
+        ) : null}
+
+        {library.screen === 'notes' && library.activeBookId ? (
+          <NotesScreen
+            bookTitle={library.activeBook?.title ?? '笔记'}
+            notes={library.bookNotes}
+            onBack={library.backFromNotes}
+            onOpenNote={library.openNote}
+            onCreate={() => {
+              void library.createNote(library.activeBookId!).then((note) => {
+                if (note) {
+                  library.openNote(note.id);
+                }
+              });
+            }}
+            onRename={(item) => openRename(item, '笔记标题')}
+            onDelete={(id) => void library.remove(id)}
+            onMove={(id, delta) =>
+              void library.moveNote(library.activeBookId!, id, delta)
+            }
+          />
+        ) : null}
+
+        {library.screen === 'snippets' ? (
+          <SnippetsScreen
+            snippets={library.snippets}
+            onBack={library.backFromSnippets}
+            onOpen={library.openNote}
+            onCreate={() => {
+              void library.createSnippet().then((snippet) => {
+                if (snippet) {
+                  library.openNote(snippet.id);
+                }
+              });
+            }}
+            onRename={(item) => openRename(item, '随记名称')}
+            onDelete={(id) => void library.remove(id)}
+          />
+        ) : null}
+
+        {library.screen === 'editor' && library.activeId ? (
+          <EditorScreen
+            key={`${library.activeId}-${library.headingMode}`}
+            service={library.service}
+            activeId={library.activeId}
+            title={library.activeNote?.title ?? '未命名'}
+            headingMode={library.headingMode}
+            snippets={library.snippets}
+            canInsertSnippet={library.activeNote?.kind === 'note'}
+            onBack={() => void library.backFromEditor()}
+            onSaved={() => library.refresh()}
+            onInsertSnippet={library.insertSnippetIntoActiveNote}
+          />
+        ) : null}
+
+        <PromptModal
+          visible={rename != null}
+          title={rename?.label ?? ''}
+          defaultValue={rename?.title ?? ''}
+          onCancel={() => setRename(null)}
+          onConfirm={(value) => {
+            if (!rename) {
+              return;
+            }
+            const id = rename.id;
+            setRename(null);
+            void library.rename(id, value);
+          }}
+        />
       </SafeAreaView>
     </SafeAreaProvider>
   );
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F6F4EF',
+    backgroundColor: colors.bg,
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    flexDirection: 'row',
+  boot: {
+    flex: 1,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E7E5E4',
-    backgroundColor: '#FFFCF7',
-  },
-  brand: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#1C1917',
-  },
-  btn: {
-    backgroundColor: '#0F766E',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  btnText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  body: {
-    flex: 1,
-  },
-  list: {
-    maxHeight: 140,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E7E5E4',
-    backgroundColor: '#FFFCF7',
-  },
-  item: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  itemActive: {
-    backgroundColor: '#CCFBF1',
-  },
-  itemTitle: {
-    fontSize: 15,
-    color: '#1C1917',
-    fontWeight: '500',
-  },
-  editor: {
-    flex: 1,
-    backgroundColor: '#fff',
+    justifyContent: 'center',
+    backgroundColor: colors.bg,
   },
 });
