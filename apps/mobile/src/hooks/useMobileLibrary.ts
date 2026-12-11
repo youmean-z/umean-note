@@ -2,18 +2,28 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sortByOrder, type Note, type NoteId, type NoteService } from '@umean-note/shared';
 import { getMobileNoteService } from '../noteService';
 
-export type MobileScreen = 'shelves' | 'books' | 'notes' | 'editor' | 'snippets';
+export type MobileTab = 'random' | 'shelf';
 export type HeadingMode = 'document' | 'chunk';
+
+function latestNoteInBook(notes: Note[], bookId: NoteId): Note | null {
+  const list = notes.filter((item) => item.kind === 'note' && item.parentId === bookId);
+  if (list.length === 0) {
+    return null;
+  }
+  return [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
+}
 
 export function useMobileLibrary() {
   const [service, setService] = useState<NoteService | null>(null);
   const [items, setItems] = useState<Note[]>([]);
   const [ready, setReady] = useState(false);
-  const [screen, setScreen] = useState<MobileScreen>('shelves');
+  const [tab, setTab] = useState<MobileTab>('random');
+  const [overlay, setOverlay] = useState<'editor' | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeShelfId, setActiveShelfId] = useState<NoteId | null>(null);
   const [activeBookId, setActiveBookId] = useState<NoteId | null>(null);
   const [activeId, setActiveId] = useState<NoteId | null>(null);
-  const [returnScreen, setReturnScreen] = useState<'notes' | 'snippets'>('notes');
+  const [returnTab, setReturnTab] = useState<MobileTab>('shelf');
 
   const libraryRoot = useMemo(
     () => items.find((item) => item.kind === 'library') ?? null,
@@ -40,17 +50,13 @@ export function useMobileLibrary() {
   const activeBook = items.find((item) => item.id === activeBookId) ?? null;
   const activeNote = items.find((item) => item.id === activeId) ?? null;
 
-  const shelfBooks = useMemo(() => {
-    const list = books.filter((item) => item.parentId === activeShelfId);
-    return sortByOrder(list, activeShelf?.childOrder ?? []);
-  }, [books, activeShelfId, activeShelf?.childOrder]);
-
   const bookNotes = useMemo(() => {
     const list = notes.filter((item) => item.parentId === activeBookId);
     return sortByOrder(list, activeBook?.childOrder ?? []);
   }, [notes, activeBookId, activeBook?.childOrder]);
 
   const headingMode: HeadingMode = activeNote?.kind === 'snippet' ? 'chunk' : 'document';
+  const canUseArticleDrawer = activeNote?.kind === 'note' && activeBookId != null;
 
   const refresh = useCallback(async (svc?: NoteService) => {
     const client = svc ?? service;
@@ -84,77 +90,67 @@ export function useMobileLibrary() {
     };
   }, [refresh]);
 
-  const openShelf = (shelfId: NoteId) => {
-    setActiveShelfId(shelfId);
+  const openSnippet = (noteId: NoteId) => {
+    // Allow opening a just-created id before React state has flushed.
+    setReturnTab('random');
     setActiveBookId(null);
-    setActiveId(null);
-    setScreen('books');
+    setActiveShelfId(null);
+    setActiveId(noteId);
+    setDrawerOpen(false);
+    setOverlay('editor');
   };
 
-  const openBook = (bookId: NoteId) => {
+  const openBookForEdit = async (bookId: NoteId) => {
+    if (!service) {
+      return;
+    }
     const book = items.find((item) => item.id === bookId && item.kind === 'book');
-    if (book?.parentId) {
+    if (!book) {
+      return;
+    }
+    if (book.parentId) {
       setActiveShelfId(book.parentId);
     }
     setActiveBookId(bookId);
-    setActiveId(null);
-    setScreen('notes');
+
+    let target = latestNoteInBook(items, bookId);
+    if (!target) {
+      target = await service.create({ kind: 'note', parentId: bookId });
+      await refresh();
+    }
+
+    setReturnTab('shelf');
+    setActiveId(target.id);
+    setDrawerOpen(false);
+    setOverlay('editor');
   };
 
-  const openNote = (noteId: NoteId) => {
-    const note = items.find((item) => item.id === noteId);
+  const openNoteInBook = (noteId: NoteId) => {
+    const note = items.find((item) => item.id === noteId && item.kind === 'note');
     if (!note) {
       return;
     }
-    if (note.kind === 'snippet') {
-      setReturnScreen('snippets');
-      setActiveId(noteId);
-      setScreen('editor');
-      return;
-    }
-    if (note.kind === 'note') {
-      if (note.parentId) {
-        setActiveBookId(note.parentId);
-        const book = items.find((item) => item.id === note.parentId);
-        if (book?.parentId) {
-          setActiveShelfId(book.parentId);
-        }
+    if (note.parentId) {
+      setActiveBookId(note.parentId);
+      const book = items.find((item) => item.id === note.parentId);
+      if (book?.parentId) {
+        setActiveShelfId(book.parentId);
       }
-      setReturnScreen('notes');
-      setActiveId(noteId);
-      setScreen('editor');
     }
-  };
-
-  const openSnippets = () => {
-    setActiveId(null);
-    setScreen('snippets');
+    setActiveId(noteId);
+    setDrawerOpen(false);
   };
 
   const backFromEditor = async () => {
-    if (service && activeId) {
-      // persist handled by editor before calling back
+    setActiveId(null);
+    setDrawerOpen(false);
+    setOverlay(null);
+    setTab(returnTab);
+    if (returnTab === 'random') {
+      setActiveBookId(null);
+      setActiveShelfId(null);
     }
-    setActiveId(null);
-    setScreen(returnScreen);
     await refresh();
-  };
-
-  const backFromNotes = () => {
-    setActiveBookId(null);
-    setActiveId(null);
-    setScreen('books');
-  };
-
-  const backFromBooks = () => {
-    setActiveShelfId(null);
-    setActiveBookId(null);
-    setScreen('shelves');
-  };
-
-  const backFromSnippets = () => {
-    setActiveId(null);
-    setScreen('shelves');
   };
 
   const createShelf = async () => {
@@ -175,11 +171,15 @@ export function useMobileLibrary() {
     return book;
   };
 
-  const createNote = async (bookId: NoteId) => {
+  const createNote = async (bookId?: NoteId) => {
     if (!service) {
       return null;
     }
-    const note = await service.create({ kind: 'note', parentId: bookId });
+    const parentId = bookId ?? activeBookId;
+    if (parentId == null) {
+      return null;
+    }
+    const note = await service.create({ kind: 'note', parentId });
     await refresh();
     return note;
   };
@@ -213,15 +213,18 @@ export function useMobileLibrary() {
     const list = await refresh();
     if (activeId === id) {
       setActiveId(null);
-      setScreen(returnScreen === 'snippets' ? 'snippets' : activeBookId ? 'notes' : 'shelves');
+      setDrawerOpen(false);
+      setOverlay(null);
+      setTab(returnTab);
     }
     if (activeBookId === id) {
       setActiveBookId(null);
-      setScreen('books');
+      setActiveId(null);
+      setDrawerOpen(false);
+      setOverlay(null);
     }
     if (activeShelfId === id) {
       setActiveShelfId(null);
-      setScreen('shelves');
     }
     return list;
   };
@@ -299,14 +302,29 @@ export function useMobileLibrary() {
     return updated;
   };
 
+  const createNoteAndOpen = async () => {
+    if (activeBookId == null) {
+      return;
+    }
+    const note = await createNote(activeBookId);
+    if (note) {
+      setActiveId(note.id);
+      setDrawerOpen(false);
+    }
+  };
+
   return {
     service,
     ready,
-    screen,
-    setScreen,
+    tab,
+    setTab,
+    overlay,
+    drawerOpen,
+    setDrawerOpen,
     items,
     shelves,
-    shelfBooks,
+    books,
+    notes,
     bookNotes,
     snippets,
     activeShelfId,
@@ -316,18 +334,16 @@ export function useMobileLibrary() {
     activeBook,
     activeNote,
     headingMode,
+    canUseArticleDrawer,
     refresh,
-    openShelf,
-    openBook,
-    openNote,
-    openSnippets,
+    openSnippet,
+    openBookForEdit,
+    openNoteInBook,
     backFromEditor,
-    backFromNotes,
-    backFromBooks,
-    backFromSnippets,
     createShelf,
     createBook,
     createNote,
+    createNoteAndOpen,
     createSnippet,
     rename,
     remove,

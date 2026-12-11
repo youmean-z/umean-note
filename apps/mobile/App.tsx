@@ -3,13 +3,13 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { Note, NoteId } from '@umean-note/shared';
+import { BottomTabs } from './src/components/BottomTabs';
+import { ItemActionSheet } from './src/components/ItemActionSheet';
 import { PromptModal } from './src/components/PromptModal';
 import { useMobileLibrary } from './src/hooks/useMobileLibrary';
-import { BooksScreen } from './src/screens/BooksScreen';
 import { EditorScreen } from './src/screens/EditorScreen';
-import { NotesScreen } from './src/screens/NotesScreen';
-import { ShelvesScreen } from './src/screens/ShelvesScreen';
-import { SnippetsScreen } from './src/screens/SnippetsScreen';
+import { RandomTab } from './src/screens/RandomTab';
+import { ShelfTab } from './src/screens/ShelfTab';
 import { colors } from './src/theme';
 
 type RenameState = {
@@ -37,93 +37,17 @@ export function App() {
     );
   }
 
+  const editing = library.overlay === 'editor' && library.activeId != null;
+
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
+      <SafeAreaView
+        style={styles.root}
+        edges={editing ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+      >
         <StatusBar style="dark" />
 
-        {library.screen === 'shelves' ? (
-          <ShelvesScreen
-            shelves={library.shelves}
-            onOpenShelf={library.openShelf}
-            onOpenSnippets={library.openSnippets}
-            onCreate={() => {
-              void library.createShelf().then((shelf) => {
-                if (shelf) {
-                  openRename(shelf, '书架名称');
-                }
-              });
-            }}
-            onRename={(item) => openRename(item, '书架名称')}
-            onDelete={(id) => void library.remove(id)}
-            onMove={(id, delta) => void library.moveShelf(id, delta)}
-          />
-        ) : null}
-
-        {library.screen === 'books' && library.activeShelfId ? (
-          <BooksScreen
-            shelfTitle={library.activeShelf?.title ?? '书架'}
-            books={library.shelfBooks}
-            noteCount={(bookId) =>
-              library.items.filter((item) => item.kind === 'note' && item.parentId === bookId)
-                .length
-            }
-            onBack={library.backFromBooks}
-            onOpenBook={library.openBook}
-            onCreate={() => {
-              void library.createBook(library.activeShelfId!).then((book) => {
-                if (book) {
-                  openRename(book, '书名');
-                }
-              });
-            }}
-            onRename={(item) => openRename(item, '书名')}
-            onDelete={(id) => void library.remove(id)}
-            onMove={(id, delta) =>
-              void library.moveBook(library.activeShelfId!, id, delta)
-            }
-          />
-        ) : null}
-
-        {library.screen === 'notes' && library.activeBookId ? (
-          <NotesScreen
-            bookTitle={library.activeBook?.title ?? '笔记'}
-            notes={library.bookNotes}
-            onBack={library.backFromNotes}
-            onOpenNote={library.openNote}
-            onCreate={() => {
-              void library.createNote(library.activeBookId!).then((note) => {
-                if (note) {
-                  library.openNote(note.id);
-                }
-              });
-            }}
-            onRename={(item) => openRename(item, '笔记标题')}
-            onDelete={(id) => void library.remove(id)}
-            onMove={(id, delta) =>
-              void library.moveNote(library.activeBookId!, id, delta)
-            }
-          />
-        ) : null}
-
-        {library.screen === 'snippets' ? (
-          <SnippetsScreen
-            snippets={library.snippets}
-            onBack={library.backFromSnippets}
-            onOpen={library.openNote}
-            onCreate={() => {
-              void library.createSnippet().then((snippet) => {
-                if (snippet) {
-                  library.openNote(snippet.id);
-                }
-              });
-            }}
-            onRename={(item) => openRename(item, '随记名称')}
-            onDelete={(id) => void library.remove(id)}
-          />
-        ) : null}
-
-        {library.screen === 'editor' && library.activeId ? (
+        {editing ? (
           <EditorScreen
             key={`${library.activeId}-${library.headingMode}`}
             service={library.service}
@@ -132,11 +56,64 @@ export function App() {
             headingMode={library.headingMode}
             snippets={library.snippets}
             canInsertSnippet={library.activeNote?.kind === 'note'}
+            showArticleDrawer={library.canUseArticleDrawer}
+            bookTitle={library.activeBook?.title ?? '文章'}
+            bookNotes={library.bookNotes}
+            drawerOpen={library.drawerOpen}
+            onOpenDrawer={() => library.setDrawerOpen(true)}
+            onCloseDrawer={() => library.setDrawerOpen(false)}
+            onSelectArticle={library.openNoteInBook}
+            onCreateArticle={() => void library.createNoteAndOpen()}
             onBack={() => void library.backFromEditor()}
             onSaved={() => library.refresh()}
-            onInsertSnippet={library.insertSnippetIntoActiveNote}
           />
-        ) : null}
+        ) : (
+          <>
+            <View style={styles.body}>
+              {library.tab === 'random' ? (
+                <RandomTab
+                  snippets={library.snippets}
+                  onOpen={library.openSnippet}
+                  onCreate={() => {
+                    void library.createSnippet().then((snippet) => {
+                      if (snippet) {
+                        library.openSnippet(snippet.id);
+                      }
+                    });
+                  }}
+                  onRename={(item) => openRename(item, '随记名称')}
+                  onDelete={(id) => void library.remove(id)}
+                />
+              ) : (
+                <ShelfTab
+                  shelves={library.shelves}
+                  books={library.books}
+                  notes={library.notes}
+                  onOpenBook={(id) => void library.openBookForEdit(id)}
+                  onCreateShelf={() => {
+                    void library.createShelf().then((shelf) => {
+                      if (shelf) {
+                        openRename(shelf, '书架名称');
+                      }
+                    });
+                  }}
+                  onCreateBook={(shelfId) => {
+                    void library.createBook(shelfId).then((book) => {
+                      if (book) {
+                        openRename(book, '书名');
+                      }
+                    });
+                  }}
+                  onRename={(item, label) => openRename(item, label)}
+                  onDelete={(id) => void library.remove(id)}
+                  onMoveShelf={(id, delta) => void library.moveShelf(id, delta)}
+                  onMoveBook={(shelfId, id, delta) => void library.moveBook(shelfId, id, delta)}
+                />
+              )}
+            </View>
+            <BottomTabs tab={library.tab} onChange={library.setTab} />
+          </>
+        )}
 
         <PromptModal
           visible={rename != null}
@@ -152,6 +129,7 @@ export function App() {
             void library.rename(id, value);
           }}
         />
+        <ItemActionSheet />
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -161,6 +139,9 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  body: {
+    flex: 1,
   },
   boot: {
     flex: 1,

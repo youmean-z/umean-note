@@ -32,7 +32,12 @@ export {
   noteMatchesQuery,
   plainTextFromContent,
 } from './note/search.js';
-export { appendSnippetContent, prepareSnippetBlocks } from './note/insert.js';
+export {
+  appendSnippetContent,
+  insertSnippetContentAtCaret,
+  locateTopLevelBlock,
+  prepareSnippetBlocks,
+} from './note/insert.js';
 export { sortByOrder, moveId, appendId, removeId } from './note/order.js';
 
 export type { DeviceIdAllocator } from './id/allocator.js';
