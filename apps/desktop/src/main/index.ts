@@ -11,6 +11,7 @@ function createWindow(): void {
     minHeight: 600,
     title: 'umean-note',
     show: false,
+    icon: join(__dirname, '../../resources/icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,

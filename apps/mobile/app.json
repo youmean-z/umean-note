@@ -4,14 +4,16 @@
     "slug": "umean-note",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "cn.youmean.umeannote"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F6F4EF"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F766E"
       },
       "package": "cn.youmean.umeannote"
     },
@@ -19,7 +21,8 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F6F4EF",
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#0F766E",
           "resizeMode": "contain"
         }
       ]
