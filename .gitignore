@@ -12,6 +12,7 @@ coverage/
 .turbo/
 *.tsbuildinfo
 apps/desktop/release/
+apps/mobile/release/
 apps/mobile/android/
 apps/mobile/ios/
 .env

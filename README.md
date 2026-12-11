@@ -53,6 +53,25 @@ pnpm run dist:desktop
 pnpm run dev:mobile
 ```
 
+本地打包（不走 EAS 云端，产物在 `apps/mobile/release/`）：
+
+```bash
+# Android APK（需本机 Android SDK / JDK）
+pnpm run dist:mobile:android
+
+# 更容易直接安装的 debug APK
+pnpm run dist:mobile:android:debug
+
+# 上架用的 AAB
+pnpm run dist:mobile:android:aab
+
+# iOS Archive（仅 macOS + Xcode；导出 IPA 还需签名）
+pnpm run dist:mobile:ios
+```
+
+首次会执行 `expo prebuild` 生成 `android/`、`ios/`（已 gitignore）。  
+Android release 正式分发需自行配置 keystore；本地试用可用 debug 包。
+
 ### 类型检查
 
 ```bash

@@ -12,7 +12,11 @@
     "build:shared": "pnpm --filter @umean-note/shared run build",
     "dist:desktop:mac": "pnpm --filter @umean-note/desktop run dist:mac",
     "dist:desktop:win": "pnpm --filter @umean-note/desktop run dist:win",
-    "dist:desktop": "pnpm --filter @umean-note/desktop run dist"
+    "dist:desktop": "pnpm --filter @umean-note/desktop run dist",
+    "dist:mobile:android": "pnpm --filter @umean-note/mobile run dist:android",
+    "dist:mobile:android:debug": "pnpm --filter @umean-note/mobile run dist:android:debug",
+    "dist:mobile:android:aab": "pnpm --filter @umean-note/mobile run dist:android:aab",
+    "dist:mobile:ios": "pnpm --filter @umean-note/mobile run dist:ios"
   },
   "engines": {
     "node": ">=20",
