@@ -1,9 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { useAppSettings } from '../hooks/useAppSettings';
 
 type ScreenHeaderProps = {
   title: string;
   onBack?: () => void;
+  onSettingsPress?: () => void;
   rightLabel?: string;
   onRightPress?: () => void;
   secondaryLabel?: string;
@@ -13,34 +14,61 @@ type ScreenHeaderProps = {
 export function ScreenHeader({
   title,
   onBack,
+  onSettingsPress,
   rightLabel,
   onRightPress,
   secondaryLabel,
   onSecondaryPress,
 }: ScreenHeaderProps) {
+  const { colors } = useAppSettings();
+
   return (
-    <View style={styles.header}>
-      <View style={styles.left}>
+    <View
+      style={[
+        styles.header,
+        { borderBottomColor: colors.line, backgroundColor: colors.panel },
+      ]}
+    >
+      <View style={styles.side}>
         {onBack ? (
-          <Pressable onPress={onBack} hitSlop={8}>
-            <Text style={styles.back}>←</Text>
+          <Pressable onPress={onBack} hitSlop={8} style={styles.sideHit}>
+            <Text style={[styles.back, { color: colors.muted }]}>←</Text>
           </Pressable>
-        ) : null}
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
+        ) : onSettingsPress ? (
+          <Pressable
+            onPress={onSettingsPress}
+            hitSlop={8}
+            style={styles.sideHit}
+            accessibilityRole="button"
+            accessibilityLabel="设置"
+          >
+            <Text style={[styles.settingsText, { color: colors.muted }]}>设置</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.sidePlaceholder} />
+        )}
       </View>
-      <View style={styles.right}>
+
+      <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
+        {title}
+      </Text>
+
+      <View style={[styles.side, styles.sideRight]}>
         {secondaryLabel && onSecondaryPress ? (
           <Pressable style={styles.ghostBtn} onPress={onSecondaryPress}>
-            <Text style={styles.ghostText}>{secondaryLabel}</Text>
+            <Text style={[styles.ghostText, { color: colors.accent }]}>{secondaryLabel}</Text>
           </Pressable>
         ) : null}
         {rightLabel && onRightPress ? (
-          <Pressable style={styles.btn} onPress={onRightPress}>
+          <Pressable
+            style={[styles.btn, { backgroundColor: colors.accent }]}
+            onPress={onRightPress}
+          >
             <Text style={styles.btnText}>{rightLabel}</Text>
           </Pressable>
-        ) : null}
+        ) : (
+          <View style={styles.sidePlaceholder} />
+        )}
       </View>
     </View>
   );
@@ -48,41 +76,43 @@ export function ScreenHeader({
 
 const styles = StyleSheet.create({
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-    backgroundColor: colors.panel,
-    gap: 12,
+    gap: 8,
   },
-  left: {
-    flex: 1,
+  side: {
+    minWidth: 72,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minWidth: 0,
+  },
+  sideRight: {
+    justifyContent: 'flex-end',
+  },
+  sideHit: {
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+  },
+  sidePlaceholder: {
+    width: 24,
+    height: 24,
   },
   back: {
     fontSize: 20,
-    color: colors.muted,
-    paddingRight: 4,
+  },
+  settingsText: {
+    fontSize: 15,
+    fontWeight: '500',
   },
   title: {
     flex: 1,
+    textAlign: 'center',
     fontSize: 17,
     fontWeight: '600',
-    color: colors.ink,
-  },
-  right: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   btn: {
-    backgroundColor: colors.accent,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
@@ -97,7 +127,6 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   ghostText: {
-    color: colors.accent,
     fontSize: 13,
     fontWeight: '600',
   },

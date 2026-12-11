@@ -13,26 +13,6 @@ import { titleFromContent } from './title.js';
 import { appendSnippetContent } from './insert.js';
 import { appendId, moveId, removeId, sortByOrder } from './order.js';
 
-const WELCOME_CONTENT: NoteContent = {
-  type: 'doc',
-  content: [
-    {
-      type: 'heading',
-      attrs: { level: 1 },
-      content: [{ type: 'text', text: '欢迎使用 umean-note' }],
-    },
-    {
-      type: 'paragraph',
-      content: [
-        {
-          type: 'text',
-          text: '笔记按书架 → 书 → 文章组织。在文章里输入 / 可插入随记。',
-        },
-      ],
-    },
-  ],
-};
-
 /** Thin domain service over NoteRepository — keep UI free of storage details. */
 export class NoteService {
   private seedTask: Promise<Note[]> | null = null;
@@ -303,32 +283,9 @@ export class NoteService {
   }
 
   private async runSeedIfEmpty(): Promise<Note[]> {
-    const existing = await this.repo.list();
-    const shelves = existing.filter((item) => item.kind === 'shelf');
-    // Only the system library root counts as "empty" for seeding — ensureLibrary
-    // must not block welcome shelf/book/note creation.
-    if (shelves.length > 0) {
-      await this.ensureLibrary();
-      return this.repo.list();
-    }
-
-    const library = await this.ensureLibrary();
-    const shelf = await this.repo.create({ kind: 'shelf', title: '未分类' });
-    const book = await this.repo.create({
-      kind: 'book',
-      title: '欢迎',
-      parentId: shelf.id,
-      childOrder: [],
-    });
-    const note = await this.repo.create({
-      kind: 'note',
-      parentId: book.id,
-      title: '欢迎使用 umean-note',
-      content: WELCOME_CONTENT,
-    });
-    await this.repo.update(library.id, { childOrder: [shelf.id] });
-    await this.repo.update(shelf.id, { childOrder: [book.id] });
-    await this.repo.update(book.id, { childOrder: [note.id] });
+    // Only ensure the system library root. Do not seed welcome shelf/book/note —
+    // that would duplicate across devices before the first sync.
+    await this.ensureLibrary();
     return this.repo.list();
   }
 }

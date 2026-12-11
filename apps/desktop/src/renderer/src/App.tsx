@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import 'umean/styles/rich.css';
 import { ActivityBar } from './components/ActivityBar';
 import { AiPanel } from './components/AiPanel';
@@ -8,6 +8,7 @@ import { InsertPicker } from './components/InsertPicker';
 import { LayoutChrome } from './components/LayoutChrome';
 import { PromptHost } from './components/PromptHost';
 import { Sidebar } from './components/Sidebar';
+import { SyncSettingsModal } from './components/SyncSettingsModal';
 import { useAiPanelCollapsed } from './hooks/useAiPanelCollapsed';
 import { useAppTheme } from './hooks/useAppTheme';
 import { useLayoutMode } from './hooks/useLayoutMode';
@@ -25,6 +26,7 @@ export function App() {
   const editorBridge = useRef<EditorBridge>(idleEditor);
   const theme = useAppTheme();
   const sidebar = useSidebarCollapsed();
+  const [syncSettingsOpen, setSyncSettingsOpen] = useState(false);
   const library = useLibrary(editorBridge);
   const layout = useLayoutMode(library.workspace);
   const aiPanel = useAiPanelCollapsed(library.workspace && layout.mode === 'normal');
@@ -84,6 +86,7 @@ export function App() {
           onToggleSplit={layout.toggleSplit}
           onToggleFocus={layout.toggleFocus}
           onCycleTheme={theme.cycle}
+          onOpenSettings={() => setSyncSettingsOpen(true)}
         />
       ) : null}
 
@@ -174,6 +177,10 @@ export function App() {
             editor.restoreInsertCaret();
           }}
         />
+      ) : null}
+
+      {syncSettingsOpen ? (
+        <SyncSettingsModal onClose={() => setSyncSettingsOpen(false)} />
       ) : null}
 
       <PromptHost />

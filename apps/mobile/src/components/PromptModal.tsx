@@ -7,7 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { colors } from '../theme';
+import { useAppSettings } from '../hooks/useAppSettings';
 
 type PromptModalProps = {
   visible: boolean;
@@ -24,6 +24,7 @@ export function PromptModal({
   onCancel,
   onConfirm,
 }: PromptModalProps) {
+  const { colors } = useAppSettings();
   const [value, setValue] = useState(defaultValue);
 
   useEffect(() => {
@@ -35,10 +36,20 @@ export function PromptModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable style={styles.backdrop} onPress={onCancel}>
-        <Pressable style={styles.card} onPress={(event) => event.stopPropagation()}>
-          <Text style={styles.title}>{title}</Text>
+        <Pressable
+          style={[styles.card, { backgroundColor: colors.panel }]}
+          onPress={(event) => event.stopPropagation()}
+        >
+          <Text style={[styles.title, { color: colors.ink }]}>{title}</Text>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              {
+                borderColor: colors.line,
+                color: colors.ink,
+                backgroundColor: colors.paper,
+              },
+            ]}
             value={value}
             onChangeText={setValue}
             autoFocus
@@ -52,10 +63,14 @@ export function PromptModal({
           />
           <View style={styles.actions}>
             <Pressable style={styles.ghostBtn} onPress={onCancel}>
-              <Text style={styles.ghostText}>取消</Text>
+              <Text style={[styles.ghostText, { color: colors.muted }]}>取消</Text>
             </Pressable>
             <Pressable
-              style={[styles.btn, !value.trim() && styles.btnDisabled]}
+              style={[
+                styles.btn,
+                { backgroundColor: colors.accent },
+                !value.trim() ? styles.btnDisabled : null,
+              ]}
               disabled={!value.trim()}
               onPress={() => onConfirm(value.trim())}
             >
@@ -76,25 +91,20 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   card: {
-    backgroundColor: colors.panel,
     borderRadius: 12,
     padding: 16,
   },
   title: {
     fontSize: 16,
     fontWeight: '600',
-    color: colors.ink,
     marginBottom: 12,
   },
   input: {
     borderWidth: 1,
-    borderColor: colors.line,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    color: colors.ink,
-    backgroundColor: colors.paper,
     marginBottom: 16,
   },
   actions: {
@@ -107,12 +117,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   ghostText: {
-    color: colors.muted,
     fontSize: 14,
     fontWeight: '500',
   },
   btn: {
-    backgroundColor: colors.accent,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,

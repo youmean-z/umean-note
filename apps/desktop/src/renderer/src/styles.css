@@ -702,8 +702,22 @@ body {
   margin: 0 0 16px;
 }
 
+.modal-field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .modal-field .search-input {
   margin: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sync-settings-modal {
+  max-height: none;
 }
 
 .modal-actions {

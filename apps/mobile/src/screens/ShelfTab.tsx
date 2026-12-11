@@ -8,8 +8,8 @@ import {
 } from 'react-native';
 import { sortByOrder, type Note, type NoteId } from '@umean-note/shared';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { useAppSettings } from '../hooks/useAppSettings';
 import { presentItemActions } from '../itemActions';
-import { colors } from '../theme';
 
 type ShelfTabProps = {
   shelves: Note[];
@@ -22,6 +22,7 @@ type ShelfTabProps = {
   onDelete: (id: NoteId) => void;
   onMoveShelf: (id: NoteId, delta: -1 | 1) => void;
   onMoveBook: (shelfId: NoteId, id: NoteId, delta: -1 | 1) => void;
+  onOpenSettings: () => void;
 };
 
 const SPINE_TONES = ['#0F766E', '#0E7490', '#B45309', '#7C3AED', '#BE123C', '#047857'];
@@ -30,7 +31,7 @@ const SECTION_PAD = 14;
 const CARD_GAP = 12;
 
 function spineColor(id: NoteId): string {
-  return SPINE_TONES[Math.abs(Number(id)) % SPINE_TONES.length] ?? colors.accent;
+  return SPINE_TONES[Math.abs(Number(id)) % SPINE_TONES.length] ?? '#0F766E';
 }
 
 function bookCardWidth(): number {
@@ -50,16 +51,23 @@ export function ShelfTab({
   onDelete,
   onMoveShelf,
   onMoveBook,
+  onOpenSettings,
 }: ShelfTabProps) {
+  const { colors } = useAppSettings();
   const cardWidth = bookCardWidth();
   const cardHeight = Math.round(cardWidth * 1.35);
 
   return (
-    <View style={styles.root}>
-      <ScreenHeader title="书架" rightLabel="新建书架" onRightPress={onCreateShelf} />
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <ScreenHeader
+        title="书架"
+        onSettingsPress={onOpenSettings}
+        rightLabel="新建书架"
+        onRightPress={onCreateShelf}
+      />
       <ScrollView contentContainerStyle={styles.content}>
         {shelves.length === 0 ? (
-          <Text style={styles.empty}>还没有书架</Text>
+          <Text style={[styles.empty, { color: colors.muted }]}>还没有书架</Text>
         ) : (
           shelves.map((shelf) => {
             const shelfBooks = sortByOrder(
@@ -67,9 +75,15 @@ export function ShelfTab({
               shelf.childOrder,
             );
             return (
-              <View key={shelf.id} style={styles.section}>
+              <View
+                key={shelf.id}
+                style={[
+                  styles.section,
+                  { backgroundColor: colors.panel, borderColor: colors.line },
+                ]}
+              >
                 <Pressable
-                  style={styles.sectionHead}
+                  style={[styles.sectionHead, { borderBottomColor: colors.line }]}
                   onLongPress={() =>
                     presentItemActions(shelf, {
                       onRename: () => onRename(shelf, '书架名称'),
@@ -79,14 +93,16 @@ export function ShelfTab({
                     })
                   }
                 >
-                  <Text style={styles.sectionTitle}>{shelf.title}</Text>
+                  <Text style={[styles.sectionTitle, { color: colors.ink }]}>{shelf.title}</Text>
                   <Pressable onPress={() => onCreateBook(shelf.id)} hitSlop={8}>
-                    <Text style={styles.link}>放一本新书</Text>
+                    <Text style={[styles.link, { color: colors.accent }]}>放一本新书</Text>
                   </Pressable>
                 </Pressable>
 
                 {shelfBooks.length === 0 ? (
-                  <Text style={styles.sectionEmpty}>这层还没有书 · 长按书架可管理</Text>
+                  <Text style={[styles.sectionEmpty, { color: colors.muted }]}>
+                    这层还没有书 · 长按书架可管理
+                  </Text>
                 ) : (
                   <View style={styles.bookGrid}>
                     {shelfBooks.map((book) => {
@@ -96,7 +112,12 @@ export function ShelfTab({
                           key={book.id}
                           style={({ pressed }) => [
                             styles.bookCard,
-                            { width: cardWidth, height: cardHeight },
+                            {
+                              width: cardWidth,
+                              height: cardHeight,
+                              backgroundColor: colors.paper,
+                              borderColor: pressed ? colors.accent : colors.line,
+                            },
                             pressed ? styles.bookCardPressed : null,
                           ]}
                           onPress={() => onOpenBook(book.id)}
@@ -110,11 +131,13 @@ export function ShelfTab({
                           }
                         >
                           <View style={[styles.spine, { backgroundColor: spineColor(book.id) }]} />
-                          <Text style={styles.bookTitle} numberOfLines={3}>
+                          <Text style={[styles.bookTitle, { color: colors.ink }]} numberOfLines={3}>
                             {book.title}
                           </Text>
                           <View style={styles.bookSpacer} />
-                          <Text style={styles.bookMeta}>{count} 篇笔记</Text>
+                          <Text style={[styles.bookMeta, { color: colors.muted }]}>
+                            {count} 篇笔记
+                          </Text>
                         </Pressable>
                       );
                     })}
@@ -132,7 +155,6 @@ export function ShelfTab({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
   },
   content: {
     paddingHorizontal: 16,
@@ -143,14 +165,11 @@ const styles = StyleSheet.create({
   empty: {
     padding: 24,
     textAlign: 'center',
-    color: colors.muted,
     fontSize: 14,
   },
   section: {
-    backgroundColor: colors.panel,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
     paddingHorizontal: SECTION_PAD,
     paddingTop: 12,
     paddingBottom: 14,
@@ -162,21 +181,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
   },
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.ink,
   },
   link: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.accent,
   },
   sectionEmpty: {
     fontSize: 13,
-    color: colors.muted,
     paddingVertical: 16,
   },
   bookGrid: {
@@ -185,12 +200,10 @@ const styles = StyleSheet.create({
     gap: CARD_GAP,
   },
   bookCard: {
-    backgroundColor: colors.paper,
     borderRadius: 4,
     borderTopRightRadius: 12,
     borderBottomRightRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
     paddingTop: 14,
     paddingRight: 10,
     paddingBottom: 10,
@@ -203,7 +216,6 @@ const styles = StyleSheet.create({
   },
   bookCardPressed: {
     transform: [{ translateY: -2 }],
-    borderColor: colors.accent,
   },
   spine: {
     position: 'absolute',
@@ -218,13 +230,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     lineHeight: 18,
-    color: colors.ink,
   },
   bookSpacer: {
     flex: 1,
   },
   bookMeta: {
     fontSize: 11,
-    color: colors.muted,
   },
 });

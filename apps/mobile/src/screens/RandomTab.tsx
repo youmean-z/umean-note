@@ -1,8 +1,8 @@
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { plainTextFromContent, type Note, type NoteId } from '@umean-note/shared';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { useAppSettings } from '../hooks/useAppSettings';
 import { presentItemActions } from '../itemActions';
-import { colors } from '../theme';
 
 type RandomTabProps = {
   snippets: Note[];
@@ -10,6 +10,7 @@ type RandomTabProps = {
   onCreate: () => void;
   onRename: (item: Note) => void;
   onDelete: (id: NoteId) => void;
+  onOpenSettings: () => void;
 };
 
 export function RandomTab({
@@ -18,21 +19,37 @@ export function RandomTab({
   onCreate,
   onRename,
   onDelete,
+  onOpenSettings,
 }: RandomTabProps) {
+  const { colors } = useAppSettings();
+
   return (
-    <View style={styles.root}>
-      <ScreenHeader title="随记" rightLabel="新建" onRightPress={onCreate} />
+    <View style={[styles.root, { backgroundColor: colors.bg }]}>
+      <ScreenHeader
+        title="随记"
+        onSettingsPress={onOpenSettings}
+        rightLabel="新建"
+        onRightPress={onCreate}
+      />
       <FlatList
         style={styles.list}
         data={snippets}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={snippets.length === 0 ? styles.emptyContainer : undefined}
-        ListEmptyComponent={<Text style={styles.empty}>还没有随记</Text>}
+        ListEmptyComponent={
+          <Text style={[styles.empty, { color: colors.muted }]}>还没有随记</Text>
+        }
         renderItem={({ item }) => {
           const preview = plainTextFromContent(item.content).trim();
           return (
             <Pressable
-              style={styles.card}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.panel,
+                  borderColor: colors.line,
+                },
+              ]}
               onPress={() => onOpen(item.id)}
               onLongPress={() =>
                 presentItemActions(item, {
@@ -41,10 +58,10 @@ export function RandomTab({
                 })
               }
             >
-              <Text style={styles.cardTitle} numberOfLines={1}>
+              <Text style={[styles.cardTitle, { color: colors.ink }]} numberOfLines={1}>
                 {item.title}
               </Text>
-              <Text style={styles.cardBody} numberOfLines={4}>
+              <Text style={[styles.cardBody, { color: colors.muted }]} numberOfLines={4}>
                 {preview || '（空白）'}
               </Text>
             </Pressable>
@@ -58,7 +75,6 @@ export function RandomTab({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
   },
   list: {
     flex: 1,
@@ -69,7 +85,6 @@ const styles = StyleSheet.create({
   },
   empty: {
     textAlign: 'center',
-    color: colors.muted,
     fontSize: 14,
     padding: 24,
   },
@@ -78,19 +93,15 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 14,
     borderRadius: 12,
-    backgroundColor: colors.panel,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
   },
   cardTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: colors.ink,
     marginBottom: 6,
   },
   cardBody: {
     fontSize: 14,
     lineHeight: 20,
-    color: colors.muted,
   },
 });

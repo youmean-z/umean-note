@@ -20,8 +20,9 @@ import {
 } from '@umean-note/shared';
 import { ArticleDrawer } from '../components/ArticleDrawer';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { useAppSettings } from '../hooks/useAppSettings';
 import { useMobileEditor } from '../hooks/useMobileEditor';
-import { colors } from '../theme';
+import type { ColorTokens } from '../theme';
 
 type EditorScreenProps = {
   service: NoteService | null;
@@ -42,44 +43,46 @@ type EditorScreenProps = {
   onSaved: () => Promise<unknown>;
 };
 
-const compactToolbarTheme = {
-  toolbar: {
-    toolbarBody: {
-      flexGrow: 0,
-      flexShrink: 0,
-      height: 40,
-      minHeight: 40,
-      maxHeight: 40,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderBottomWidth: 0,
-      borderTopColor: colors.line,
-      backgroundColor: colors.panel,
-      minWidth: '100%' as const,
+function buildToolbarTheme(colors: ColorTokens) {
+  return {
+    toolbar: {
+      toolbarBody: {
+        flexGrow: 0,
+        flexShrink: 0,
+        height: 40,
+        minHeight: 40,
+        maxHeight: 40,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderBottomWidth: 0,
+        borderTopColor: colors.line,
+        backgroundColor: colors.panel,
+        minWidth: '100%' as const,
+      },
+      toolbarButton: {
+        paddingHorizontal: 6,
+        backgroundColor: colors.panel,
+        alignItems: 'center' as const,
+        justifyContent: 'center' as const,
+      },
+      iconWrapper: {
+        borderRadius: 4,
+        backgroundColor: colors.panel,
+        padding: 2,
+      },
+      icon: {
+        height: 20,
+        width: 20,
+        tintColor: colors.muted,
+      },
+      iconWrapperActive: {
+        backgroundColor: colors.accentSoft,
+      },
+      iconActive: {
+        tintColor: colors.accent,
+      },
     },
-    toolbarButton: {
-      paddingHorizontal: 6,
-      backgroundColor: colors.panel,
-      alignItems: 'center' as const,
-      justifyContent: 'center' as const,
-    },
-    iconWrapper: {
-      borderRadius: 4,
-      backgroundColor: colors.panel,
-      padding: 2,
-    },
-    icon: {
-      height: 20,
-      width: 20,
-      tintColor: colors.muted,
-    },
-    iconWrapperActive: {
-      backgroundColor: colors.accentSoft,
-    },
-    iconActive: {
-      tintColor: colors.accent,
-    },
-  },
-};
+  };
+}
 
 export function EditorScreen({
   service,
@@ -99,6 +102,7 @@ export function EditorScreen({
   onBack,
   onSaved,
 }: EditorScreenProps) {
+  const { colors } = useAppSettings();
   const [pickerOpen, setPickerOpen] = useState(false);
   const scheduleSaveRef = useRef<() => void>(() => undefined);
   const insertCaretRef = useRef<number>(1);
@@ -111,12 +115,14 @@ export function EditorScreen({
     [headingMode],
   );
 
+  const toolbarTheme = useMemo(() => buildToolbarTheme(colors), [colors]);
+
   const editor = useEditorBridge({
     customSource: editorHtml,
     bridgeExtensions: bridges,
     autofocus: false,
     avoidIosKeyboard: true,
-    theme: compactToolbarTheme as never,
+    theme: toolbarTheme as never,
     onChange: () => {
       scheduleSaveRef.current();
     },
@@ -179,7 +185,7 @@ export function EditorScreen({
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: colors.paper }]}>
       <ScreenHeader
         title={title || '未命名'}
         onBack={() => void handleBack()}
@@ -190,13 +196,22 @@ export function EditorScreen({
         <RichText editor={editor} />
       </View>
 
-      <View style={styles.toolbarRow}>
+      <View
+        style={[
+          styles.toolbarRow,
+          { borderTopColor: colors.line, backgroundColor: colors.panel },
+        ]}
+      >
         <View style={styles.toolbarGrow}>
           <Toolbar editor={editor} hidden={false} />
         </View>
         {canInsertSnippet ? (
-          <Pressable style={styles.snippetBtn} onPress={openSnippetPicker} hitSlop={6}>
-            <Text style={styles.snippetBtnText}>随记</Text>
+          <Pressable
+            style={[styles.snippetBtn, { borderLeftColor: colors.line }]}
+            onPress={openSnippetPicker}
+            hitSlop={6}
+          >
+            <Text style={[styles.snippetBtnText, { color: colors.accent }]}>随记</Text>
           </Pressable>
         ) : null}
       </View>
@@ -220,18 +235,23 @@ export function EditorScreen({
         onRequestClose={() => setPickerOpen(false)}
       >
         <Pressable style={styles.sheetBackdrop} onPress={() => setPickerOpen(false)}>
-          <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
-            <Text style={styles.sheetTitle}>选择随记</Text>
+          <Pressable
+            style={[styles.sheet, { backgroundColor: colors.panel }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <Text style={[styles.sheetTitle, { color: colors.ink }]}>选择随记</Text>
             <FlatList
               data={snippets}
               keyExtractor={(item) => String(item.id)}
-              ListEmptyComponent={<Text style={styles.empty}>还没有随记</Text>}
+              ListEmptyComponent={
+                <Text style={[styles.empty, { color: colors.muted }]}>还没有随记</Text>
+              }
               renderItem={({ item }) => (
                 <Pressable
-                  style={styles.sheetItem}
+                  style={[styles.sheetItem, { borderTopColor: colors.line }]}
                   onPress={() => void handlePickSnippet(item.id)}
                 >
-                  <Text style={styles.sheetItemText}>{item.title}</Text>
+                  <Text style={[styles.sheetItemText, { color: colors.ink }]}>{item.title}</Text>
                 </Pressable>
               )}
             />
@@ -245,7 +265,6 @@ export function EditorScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.paper,
   },
   editor: {
     flex: 1,
@@ -255,8 +274,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-    backgroundColor: colors.panel,
     height: 40,
   },
   toolbarGrow: {
@@ -270,12 +287,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: colors.line,
   },
   snippetBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.accent,
   },
   sheetBackdrop: {
     flex: 1,
@@ -284,7 +299,6 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '60%',
-    backgroundColor: colors.panel,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     paddingBottom: 24,
@@ -292,23 +306,19 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: colors.ink,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
   empty: {
     padding: 24,
     textAlign: 'center',
-    color: colors.muted,
   },
   sheetItem: {
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
   },
   sheetItemText: {
     fontSize: 15,
-    color: colors.ink,
   },
 });

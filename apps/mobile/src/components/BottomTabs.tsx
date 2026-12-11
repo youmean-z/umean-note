@@ -1,25 +1,36 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppSettings } from '../hooks/useAppSettings';
 import type { MobileTab } from '../hooks/useMobileLibrary';
-import { colors } from '../theme';
 
 type BottomTabsProps = {
   tab: MobileTab;
   onChange: (tab: MobileTab) => void;
 };
 
-const TABS: { id: MobileTab; label: string }[] = [
-  { id: 'random', label: '随记' },
-  { id: 'shelf', label: '书架' },
+const TABS: { id: MobileTab; glyph: string; label: string }[] = [
+  { id: 'random', glyph: '✎', label: '随记' },
+  { id: 'shelf', glyph: '☰', label: '笔记' },
 ];
 
 export function BottomTabs({ tab, onChange }: BottomTabsProps) {
   const insets = useSafeAreaInsets();
+  const { colors } = useAppSettings();
 
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View
+      style={[
+        styles.bar,
+        {
+          paddingBottom: Math.max(insets.bottom, 8),
+          borderTopColor: colors.line,
+          backgroundColor: colors.panel,
+        },
+      ]}
+    >
       {TABS.map((item) => {
         const active = item.id === tab;
+        const tint = active ? colors.accent : colors.muted;
         return (
           <Pressable
             key={item.id}
@@ -27,8 +38,12 @@ export function BottomTabs({ tab, onChange }: BottomTabsProps) {
             onPress={() => onChange(item.id)}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
+            accessibilityLabel={item.label}
           >
-            <Text style={[styles.label, active ? styles.labelActive : null]}>{item.label}</Text>
+            <Text style={[styles.glyph, { color: tint }]}>{item.glyph}</Text>
+            <Text style={[styles.label, { color: tint, fontWeight: active ? '700' : '500' }]}>
+              {item.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -40,23 +55,21 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-    backgroundColor: colors.panel,
-    paddingTop: 8,
+    paddingTop: 6,
   },
   item: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
+    gap: 6,
+    paddingVertical: 10,
+  },
+  glyph: {
+    fontSize: 16,
+    lineHeight: 20,
   },
   label: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: colors.muted,
-  },
-  labelActive: {
-    color: colors.accent,
-    fontWeight: '700',
+    fontSize: 14,
   },
 });

@@ -20,7 +20,23 @@ type ActivityBarProps = {
   onToggleSplit: () => void;
   onToggleFocus: () => void;
   onCycleTheme: () => void;
+  onOpenSettings: () => void;
 };
+
+function SettingsIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path
+        d="M6.4 1.8h3.2l.35 1.55a4.8 4.8 0 0 1 1.2.7l1.55-.45 1.6 2.77-1.2 1.05c.08.4.12.8.12 1.18s-.04.78-.12 1.18l1.2 1.05-1.6 2.77-1.55-.45a4.8 4.8 0 0 1-1.2.7L9.6 14.2H6.4l-.35-1.55a4.8 4.8 0 0 1-1.2-.7l-1.55.45-1.6-2.77 1.2-1.05A5.6 5.6 0 0 1 2.8 8c0-.38.04-.78.12-1.18L1.72 5.77l1.6-2.77 1.55.45c.36-.3.76-.53 1.2-.7L6.4 1.8z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      <circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.25" />
+    </svg>
+  );
+}
 
 export function ActivityBar({
   section,
@@ -39,6 +55,7 @@ export function ActivityBar({
   onToggleSplit,
   onToggleFocus,
   onCycleTheme,
+  onOpenSettings,
 }: ActivityBarProps) {
   return (
     <nav className="activity-bar" aria-label="主导航">
@@ -124,6 +141,15 @@ export function ActivityBar({
       </div>
 
       <div className="activity-bottom">
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="同步设置"
+          title="同步设置"
+          onClick={onOpenSettings}
+        >
+          <SettingsIcon />
+        </button>
         <ThemeToggle pref={themePref} onCycle={onCycleTheme} />
       </div>
     </nav>
