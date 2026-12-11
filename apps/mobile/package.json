@@ -13,7 +13,7 @@
     "@10play/tentap-editor": "^1.0.1",
     "@tiptap/core": "^3.0.0",
     "@tiptap/pm": "^3.0.0",
-    "@umean-note/shared": "workspace:*",
+    "@umean-note/shared": "*",
     "expo": "^58.1.1",
     "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.18",

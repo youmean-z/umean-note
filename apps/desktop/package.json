@@ -3,19 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "description": "umean-note Electron desktop app",
+  "author": "umean",
+  "homepage": "https://youmean.cn",
   "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "pack": "npm run build && electron-builder --dir --config electron-builder.yml",
+    "dist:mac": "npm run build && electron-builder --mac --config electron-builder.yml",
+    "dist:win": "npm run build && node ./scripts/dist-win.mjs",
+    "dist:win:nsis": "npm run build && electron-builder --win nsis --x64 --config electron-builder.yml",
+    "dist": "npm run dist:mac && npm run dist:win"
   },
   "dependencies": {
-    "@umean-note/shared": "workspace:*",
+    "@umean-note/shared": "*",
+    "highlight.js": "^11.11.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "highlight.js": "^11.11.1",
     "umean": "^0.3.2"
   },
   "devDependencies": {
@@ -23,7 +30,8 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
-    "electron": "^37.10.3",
+    "electron": "37.10.3",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^3.1.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"

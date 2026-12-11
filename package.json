@@ -13,7 +13,10 @@
     "dev:desktop": "npm run dev -w @umean-note/desktop",
     "dev:mobile": "npm run start -w @umean-note/mobile",
     "build:desktop": "npm run build -w @umean-note/desktop",
-    "build:shared": "npm run build -w @umean-note/shared"
+    "build:shared": "npm run build -w @umean-note/shared",
+    "dist:desktop:mac": "npm run dist:mac -w @umean-note/desktop",
+    "dist:desktop:win": "npm run dist:win -w @umean-note/desktop",
+    "dist:desktop": "npm run dist -w @umean-note/desktop"
   },
   "engines": {
     "node": ">=20"
