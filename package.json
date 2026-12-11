@@ -3,23 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "description": "Personal notes — Electron desktop + React Native, powered by umean",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
   "scripts": {
-    "prepare": "npm run build -w @umean-note/shared",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev:desktop": "npm run dev -w @umean-note/desktop",
-    "dev:mobile": "npm run start -w @umean-note/mobile",
-    "build:desktop": "npm run build -w @umean-note/desktop",
-    "build:shared": "npm run build -w @umean-note/shared",
-    "dist:desktop:mac": "npm run dist:mac -w @umean-note/desktop",
-    "dist:desktop:win": "npm run dist:win -w @umean-note/desktop",
-    "dist:desktop": "npm run dist -w @umean-note/desktop"
+    "prepare": "pnpm --filter @umean-note/shared run build",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "dev:desktop": "pnpm --filter @umean-note/desktop run dev",
+    "dev:mobile": "pnpm --filter @umean-note/mobile run start",
+    "build:desktop": "pnpm --filter @umean-note/desktop run build",
+    "build:shared": "pnpm --filter @umean-note/shared run build",
+    "dist:desktop:mac": "pnpm --filter @umean-note/desktop run dist:mac",
+    "dist:desktop:win": "pnpm --filter @umean-note/desktop run dist:win",
+    "dist:desktop": "pnpm --filter @umean-note/desktop run dist"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "pnpm": ">=9"
   },
+  "packageManager": "pnpm@10.12.1",
   "license": "MIT"
 }

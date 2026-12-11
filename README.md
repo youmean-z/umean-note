@@ -18,31 +18,31 @@
 
 ## 怎么用
 
-需要 Node.js ≥ 20。
+需要 Node.js ≥ 20，包管理器用 **pnpm**。
 
 ```bash
-npm install
+pnpm install
 ```
 
 ### 桌面端
 
 ```bash
-npm run dev:desktop
+pnpm run dev:desktop
 ```
 
 打包安装包（产物在 `apps/desktop/release/`）：
 
 ```bash
 # macOS：.dmg / .zip（在 Mac 上执行）
-npm run dist:desktop:mac
+pnpm run dist:desktop:mac
 
 # Windows：
 # - 在 Mac/Linux：打出 zip（可解压运行 umean.exe）
 # - 在 Windows：额外打出 NSIS 安装包 *-win-setup.exe
-npm run dist:desktop:win
+pnpm run dist:desktop:win
 
 # 同时打 mac + win（当前机器能打的目标）
-npm run dist:desktop
+pnpm run dist:desktop
 ```
 
 未配置代码签名时，本机可安装使用；对外分发建议再补签名（macOS 公证 / Windows 签名）。
@@ -50,11 +50,11 @@ npm run dist:desktop
 ### 手机端
 
 ```bash
-npm run dev:mobile
+pnpm run dev:mobile
 ```
 
 ### 类型检查
 
 ```bash
-npm run typecheck
+pnpm run typecheck
 ```

@@ -12,14 +12,14 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "pack": "npm run build && electron-builder --dir --config electron-builder.yml",
-    "dist:mac": "npm run build && electron-builder --mac --config electron-builder.yml",
-    "dist:win": "npm run build && node ./scripts/dist-win.mjs",
-    "dist:win:nsis": "npm run build && electron-builder --win nsis --x64 --config electron-builder.yml",
-    "dist": "npm run dist:mac && npm run dist:win"
+    "pack": "pnpm run build && electron-builder --dir --config electron-builder.yml",
+    "dist:mac": "pnpm run build && electron-builder --mac --config electron-builder.yml",
+    "dist:win": "pnpm run build && node ./scripts/dist-win.mjs",
+    "dist:win:nsis": "pnpm run build && electron-builder --win nsis --x64 --config electron-builder.yml",
+    "dist": "pnpm run dist:mac && pnpm run dist:win"
   },
   "dependencies": {
-    "@umean-note/shared": "*",
+    "@umean-note/shared": "workspace:*",
     "highlight.js": "^11.11.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
