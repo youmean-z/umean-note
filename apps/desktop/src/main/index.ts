@@ -9,7 +9,7 @@ function createWindow(): void {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    title: 'umean-note',
+    title: 'umean',
     show: false,
     icon: join(__dirname, '../../resources/icon.png'),
     webPreferences: {

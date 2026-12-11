@@ -37,7 +37,7 @@ npm run dev:desktop
 npm run dist:desktop:mac
 
 # Windows：
-# - 在 Mac/Linux：打出 zip（可解压运行 umean-note.exe）
+# - 在 Mac/Linux：打出 zip（可解压运行 umean.exe）
 # - 在 Windows：额外打出 NSIS 安装包 *-win-setup.exe
 npm run dist:desktop:win
 

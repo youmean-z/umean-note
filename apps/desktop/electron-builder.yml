@@ -1,5 +1,5 @@
 appId: cn.youmean.umeannote
-productName: umean-note
+productName: umean
 copyright: Copyright © umean
 electronVersion: 37.10.3
 directories:
@@ -28,6 +28,7 @@ mac:
 dmg:
   artifactName: ${productName}-${version}-mac.${ext}
 win:
+  executableName: umean
   icon: icon.png
   target:
     - target: nsis
@@ -36,6 +37,7 @@ win:
     - target: zip
       arch:
         - x64
+  artifactName: ${productName}-${version}-win.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

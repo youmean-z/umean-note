@@ -13,7 +13,7 @@ const targets = isWin ? ['--win', 'nsis', 'zip'] : ['--win', 'zip'];
 console.log(
   isWin
     ? 'Building Windows NSIS setup + zip…'
-    : 'Building Windows zip only (run on Windows for NSIS .exe setup)…',
+    : 'Building umean Windows zip only (run on Windows for NSIS .exe setup)…',
 );
 
 const r = spawnSync(
