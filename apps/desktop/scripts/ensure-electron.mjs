@@ -4,7 +4,7 @@
  * 启动/打包前确保 Electron.app 完整。
  */
 import { createRequire } from 'node:module';
-import { existsSync, rmSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, rmSync, mkdirSync, writeFileSync, lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { platform } from 'node:os';
@@ -15,45 +15,71 @@ function electronRoot() {
   return dirname(require.resolve('electron/package.json'));
 }
 
-function isHealthy(root) {
-  const framework = join(
-    root,
-    'dist/Electron.app/Contents/Frameworks/Electron Framework.framework',
-  );
-  const binary = join(root, 'dist/Electron.app/Contents/MacOS/Electron');
-  const pathTxt = join(root, 'path.txt');
-  if (!existsSync(binary) || !existsSync(framework) || !existsSync(pathTxt)) return false;
-  try {
-    // 残缺安装往往只有几百 KB
-    const st = statSync(join(root, 'dist'));
-    return true;
-  } catch {
-    return false;
-  }
+/** Resolve deps from the electron package (pnpm isolation-safe). */
+function requireFromElectron(id) {
+  return createRequire(require.resolve('electron/package.json'))(id);
 }
 
-function downloadZip(version) {
-  const { downloadArtifact } = require('@electron/get');
-  const mirror =
+function electronMirror() {
+  return (
     process.env.npm_config_electron_mirror ||
     process.env.ELECTRON_MIRROR ||
-    'https://npmmirror.com/mirrors/electron/';
+    'https://npmmirror.com/mirrors/electron/'
+  );
+}
+
+function isHealthy(root) {
+  if (platform() === 'darwin') {
+    const framework = join(
+      root,
+      'dist/Electron.app/Contents/Frameworks/Electron Framework.framework',
+    );
+    const binary = join(root, 'dist/Electron.app/Contents/MacOS/Electron');
+    const pathTxt = join(root, 'path.txt');
+    if (!existsSync(binary) || !existsSync(framework) || !existsSync(pathTxt)) return false;
+    try {
+      // Broken installs often flatten symlinks; Versions/Current should be a symlink.
+      const current = join(framework, 'Versions/Current');
+      return lstatSync(current).isSymbolicLink();
+    } catch {
+      return false;
+    }
+  }
+  if (platform() === 'win32') {
+    return existsSync(join(root, 'dist/electron.exe')) && existsSync(join(root, 'path.txt'));
+  }
+  return existsSync(join(root, 'dist/electron')) && existsSync(join(root, 'path.txt'));
+}
+
+function runOfficialInstall(root) {
+  const installJs = join(root, 'install.js');
+  if (!existsSync(installJs)) return false;
+  const r = spawnSync(process.execPath, [installJs], {
+    cwd: root,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      ELECTRON_MIRROR: electronMirror(),
+      npm_config_electron_mirror: electronMirror(),
+    },
+  });
+  return r.status === 0 && isHealthy(root);
+}
+
+async function downloadZip(version) {
+  const { downloadArtifact } = requireFromElectron('@electron/get');
   return downloadArtifact({
     version,
     artifactName: 'electron',
     force: true,
     platform: process.platform,
     arch: process.arch,
-    mirrorOptions: { mirror },
+    mirrorOptions: { mirror: electronMirror() },
   });
 }
 
-async function main() {
-  const root = electronRoot();
-  if (isHealthy(root)) return;
-
-  console.log('Electron 安装不完整，正在修复…');
-  const { version } = require(join(root, 'package.json'));
+async function repairManual(root) {
+  const { version } = requireFromElectron('./package.json');
   const zip = await downloadZip(version);
   const dist = join(root, 'dist');
   rmSync(dist, { recursive: true, force: true });
@@ -63,8 +89,7 @@ async function main() {
     const r = spawnSync('unzip', ['-q', zip, '-d', dist], { stdio: 'inherit' });
     if (r.status !== 0) process.exit(r.status ?? 1);
   } else {
-    // Windows：退回 extract-zip
-    const extract = require('extract-zip');
+    const extract = requireFromElectron('extract-zip');
     await extract(zip, { dir: dist });
   }
 
@@ -75,6 +100,21 @@ async function main() {
         ? 'electron.exe'
         : 'electron';
   writeFileSync(join(root, 'path.txt'), platformPath);
+}
+
+async function main() {
+  const root = electronRoot();
+  if (isHealthy(root)) return;
+
+  console.log('Electron 安装不完整，正在修复…');
+
+  if (runOfficialInstall(root)) {
+    console.log('Electron 已通过官方 install.js 修复。');
+    return;
+  }
+
+  console.log('官方安装未完成，改用手动下载…');
+  await repairManual(root);
 
   if (!isHealthy(root)) {
     console.error('Electron 修复失败，请删除 node_modules 后重装。');
