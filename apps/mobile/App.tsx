@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { Note, NoteId } from '@umean-note/shared';
@@ -28,6 +28,37 @@ function AppShell() {
   const openRename = (item: Note, label: string) => {
     setRename({ id: item.id, title: item.title, label });
   };
+
+  useEffect(() => {
+    const onBack = () => {
+      if (rename != null) {
+        setRename(null);
+        return true;
+      }
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return true;
+      }
+      if (library.drawerOpen) {
+        library.setDrawerOpen(false);
+        return true;
+      }
+      if (library.overlay === 'editor') {
+        void library.backFromEditor();
+        return true;
+      }
+      return false;
+    };
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
+    return () => sub.remove();
+  }, [
+    rename,
+    settingsOpen,
+    library.drawerOpen,
+    library.overlay,
+    library.setDrawerOpen,
+    library.backFromEditor,
+  ]);
 
   if (!library.ready) {
     return (
