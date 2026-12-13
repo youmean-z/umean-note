@@ -23,7 +23,7 @@
     "dev": "tsc -p tsconfig.json --watch"
   },
   "dependencies": {
-    "@tiptap/core": "^3.0.0"
+    "@tiptap/core": "^3.35.2"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

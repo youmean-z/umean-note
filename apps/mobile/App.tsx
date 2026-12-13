@@ -21,7 +21,7 @@ type RenameState = {
 
 function AppShell() {
   const library = useMobileLibrary();
-  const { colors, resolved } = useAppSettings();
+  const { colors, resolved, ready: settingsReady } = useAppSettings();
   const [rename, setRename] = useState<RenameState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -60,7 +60,7 @@ function AppShell() {
     library.backFromEditor,
   ]);
 
-  if (!library.ready) {
+  if (!library.ready || !settingsReady) {
     return (
       <SafeAreaView style={[styles.boot, { backgroundColor: colors.bg }]}>
         <StatusBar style={resolved === 'dark' ? 'light' : 'dark'} />

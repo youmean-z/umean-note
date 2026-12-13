@@ -13,7 +13,8 @@ import {
   type EditorBridge,
 } from '@10play/tentap-editor';
 import { createTenTapBridges } from 'umean/tentap';
-import { editorHtml } from 'umean/tentap/editor-html';
+import { createTenTapEditorHtml } from 'umean/tentap/editor-html';
+import { buildToolbarTheme, UmeanTenTapToolbar } from 'umean/tentap/toolbar';
 import {
   insertSnippetContentAtCaret,
   titleFromContent,
@@ -23,14 +24,11 @@ import {
   type NoteService,
 } from '@umean-note/shared';
 import { ArticleDrawer } from '../components/ArticleDrawer';
-import {
-  buildToolbarTheme,
-  NoteEditorToolbar,
-} from '../components/editor-toolbar';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { useMobileEditor } from '../hooks/useMobileEditor';
 import { contentToPersistedAssets } from '../lib/assets';
+import { useEditorDocumentTheme } from '../lib/editorDocumentTheme';
 import {
   hardRevealCaretSmooth,
   toolbarBottomOffset,
@@ -83,7 +81,7 @@ export function EditorScreen({
   onBack,
   onSaved,
 }: EditorScreenProps) {
-  const { colors } = useAppSettings();
+  const { colors, resolved } = useAppSettings();
   const { height: keyboardHeight, durationMs: keyboardDurationMs } =
     useKeyboardHeight();
   const keyboardUp = keyboardHeight > 0;
@@ -100,14 +98,25 @@ export function EditorScreen({
     [headingMode],
   );
 
-  const toolbarTheme = useMemo(() => buildToolbarTheme(colors), [colors]);
+  const customSourceRef = useRef<string | null>(null);
+  if (customSourceRef.current == null) {
+    customSourceRef.current = createTenTapEditorHtml({ theme: resolved });
+  }
+
+  const editorTheme = useMemo(
+    () => ({
+      ...buildToolbarTheme(colors),
+      webview: { backgroundColor: colors.paper },
+    }),
+    [colors],
+  );
 
   const editor = useEditorBridge({
-    customSource: editorHtml,
+    customSource: customSourceRef.current,
     bridgeExtensions: bridges,
     autofocus: false,
     avoidIosKeyboard: false,
-    theme: toolbarTheme as never,
+    theme: editorTheme as never,
     onChange: () => {
       scheduleSaveRef.current();
     },
@@ -121,6 +130,7 @@ export function EditorScreen({
     onSaved,
   });
   scheduleSaveRef.current = scheduleSave;
+  useEditorDocumentTheme(editor, resolved, colors.paper, colors.ink);
 
   const handleBack = async () => {
     await persistCurrent();
@@ -233,12 +243,12 @@ export function EditorScreen({
         onRightPress={showArticleDrawer ? onOpenDrawer : undefined}
       />
       <View style={styles.editorColumn}>
-        <View style={styles.editor}>
+        <View style={[styles.editor, { backgroundColor: colors.paper }]}>
           <RichText editor={editor} />
         </View>
 
         {keyboardUp ? (
-          <NoteEditorToolbar
+          <UmeanTenTapToolbar
             editor={editor}
             colors={colors}
             headingMode={headingMode}
@@ -246,6 +256,7 @@ export function EditorScreen({
             bottom={toolbarBottom}
             onRequestImage={() => setImageSheetOpen(true)}
             onRequestSnippet={openSnippetPicker}
+            snippetIcon={require('../../assets/toolbar/note.png')}
             onAfterCommand={scheduleSave}
           />
         ) : null}
