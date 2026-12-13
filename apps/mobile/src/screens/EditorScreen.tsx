@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import {
   FlatList,
   Modal,
@@ -59,6 +59,7 @@ type EditorScreenProps = {
   onMoveArticle: (id: NoteId, delta: -1 | 1) => void;
   onBack: () => void;
   onSaved: () => Promise<unknown>;
+  persistRef?: MutableRefObject<(() => Promise<void>) | null>;
 };
 
 export function EditorScreen({
@@ -80,6 +81,7 @@ export function EditorScreen({
   onMoveArticle,
   onBack,
   onSaved,
+  persistRef,
 }: EditorScreenProps) {
   const { colors, resolved } = useAppSettings();
   const { height: keyboardHeight, durationMs: keyboardDurationMs } =
@@ -130,6 +132,15 @@ export function EditorScreen({
     onSaved,
   });
   scheduleSaveRef.current = scheduleSave;
+  useEffect(() => {
+    if (!persistRef) {
+      return;
+    }
+    persistRef.current = persistCurrent;
+    return () => {
+      persistRef.current = null;
+    };
+  }, [persistCurrent, persistRef]);
   useEditorDocumentTheme(editor, resolved, colors.paper, colors.ink);
 
   const handleBack = async () => {

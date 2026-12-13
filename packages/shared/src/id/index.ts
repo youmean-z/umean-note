@@ -22,6 +22,11 @@ export type SnowflakeIdGeneratorOptions = {
   poolTargetSize?: number;
   refillAt?: number;
   smallRollbackSeconds?: number;
+  /**
+   * When false, sync() does not retire or refill.
+   * Set after a server bind so pendingRetire stays until the server acks.
+   */
+  localPoolSync?: boolean;
 };
 
 /**
@@ -37,6 +42,7 @@ export class SnowflakeIdGenerator {
   private readonly poolTargetSize: number;
   private readonly refillAt: number;
   private readonly smallRollbackSeconds: number;
+  private readonly localPoolSync: boolean;
   private state: IdGeneratorState;
   private syncTask: Promise<void> | null = null;
 
@@ -46,6 +52,7 @@ export class SnowflakeIdGenerator {
     this.poolTargetSize = options.poolTargetSize ?? ID_POOL_TARGET_SIZE;
     this.refillAt = options.refillAt ?? ID_POOL_REFILL_AT;
     this.smallRollbackSeconds = options.smallRollbackSeconds ?? ID_SMALL_ROLLBACK_SECONDS;
+    this.localPoolSync = options.localPoolSync !== false;
     this.state = normalizeIdState(this.store.read() ?? emptyIdState());
   }
 
@@ -65,6 +72,9 @@ export class SnowflakeIdGenerator {
 
   /** Ensure there is at least one active device id (offline-safe via local allocator). */
   async ensureReady(): Promise<void> {
+    if (!this.localPoolSync) {
+      return;
+    }
     if (this.state.active != null) {
       await this.sync();
       return;
@@ -74,9 +84,12 @@ export class SnowflakeIdGenerator {
 
   /**
    * Report retired ids and top up the reserve pool.
-   * Safe to call on app start / after coming online.
+   * After a server bind this is a no-op; the sync engine retires and refills.
    */
   sync(): Promise<void> {
+    if (!this.localPoolSync) {
+      return Promise.resolve();
+    }
     if (!this.syncTask) {
       this.syncTask = this.runSync().finally(() => {
         this.syncTask = null;
@@ -128,6 +141,40 @@ export class SnowflakeIdGenerator {
     this.state.lastSequence = sequence;
     this.persist();
     return id;
+  }
+
+  /** First bind: point the pool at server-issued ids and drop pre-bind retirements. */
+  applyDeviceMapping(mapping: Readonly<Record<number, number>>): void {
+    const mapId = (id: number | null): number | null => {
+      if (id == null) {
+        return null;
+      }
+      return mapping[id] ?? id;
+    };
+    this.state.active = mapId(this.state.active);
+    this.state.reserve = this.state.reserve.map((id) => mapping[id] ?? id);
+    this.state.pendingRetire = [];
+    this.persist();
+  }
+
+  /** Drop ids the server has retired. */
+  acknowledgeRetired(ids: readonly number[]): void {
+    const drop = new Set(ids);
+    this.state.pendingRetire = this.state.pendingRetire.filter((id) => !drop.has(id));
+    this.persist();
+  }
+
+  /** Append server-issued spare ids. Does not rewrite existing notes. */
+  addReserve(ids: readonly number[]): void {
+    const held = this.heldIds();
+    for (const id of ids) {
+      if (!isDeviceId(id) || held.has(id)) {
+        continue;
+      }
+      this.state.reserve.push(id);
+      held.add(id);
+    }
+    this.persist();
   }
 
   private ensureActiveSync(): void {

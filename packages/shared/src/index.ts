@@ -20,6 +20,9 @@ export {
   KV_ID_STATE,
   KV_SYNC_CURSOR,
   KV_ASSET_SYNC_CURSOR,
+  KV_INSTALL_ID,
+  KV_SYNC_ORIGIN,
+  KV_SYNC_ALLOCATE,
   KV_SHELF_ORDER,
 } from './storage/schema.js';
 export { migrateDatabase } from './storage/migrate.js';
@@ -31,6 +34,8 @@ export {
   writeSyncCursor,
   readAssetSyncCursor,
   writeAssetSyncCursor,
+  readKv,
+  writeKv,
 } from './storage/syncCursor.js';
 
 export { NoteService } from './note/service.js';
@@ -86,6 +91,23 @@ export {
   nextId,
   syncIdGenerator,
 } from './id/index.js';
+
+export {
+  applyDeviceRemap,
+  remapRecords,
+} from './sync/remap.js';
+export { canonicalJSON, noteContentHash } from './sync/hash.js';
+export { sha256Hex, sha256Utf8 } from './sync/sha256.js';
+export {
+  deviceIdsInUse,
+  normalizeSyncOrigin,
+  runSync,
+  type RunSyncOptions,
+  type SyncRunResult,
+  type SyncSettings as SyncCredentials,
+  type SyncStore,
+} from './sync/engine.js';
+export { startSilentSync, type SilentSyncOptions } from './sync/schedule.js';
 
 export {
   ASSET_JPEG_QUALITY,

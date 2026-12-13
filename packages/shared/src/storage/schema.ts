@@ -1,9 +1,13 @@
 /** Current schema revision stored in SQLite `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const KV_ID_STATE = 'idState';
 export const KV_SYNC_CURSOR = 'syncCursor';
 export const KV_ASSET_SYNC_CURSOR = 'assetSyncCursor';
+export const KV_INSTALL_ID = 'installId';
+export const KV_SYNC_ORIGIN = 'syncOrigin';
+/** Pending reserve-refill keys, JSON string array. */
+export const KV_SYNC_ALLOCATE = 'syncAllocate';
 /** @deprecated Migrated into library note childOrder in schema v3. */
 export const KV_SHELF_ORDER = 'shelfOrder';
 
@@ -22,6 +26,7 @@ CREATE TABLE IF NOT EXISTS notes (
   updated_at TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 1,
   dirty INTEGER NOT NULL DEFAULT 1,
+  acked_version INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT
 );
 
@@ -40,6 +45,7 @@ CREATE TABLE IF NOT EXISTS assets (
   updated_at TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 1,
   dirty INTEGER NOT NULL DEFAULT 1,
+  acked_version INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT
 );
 
@@ -64,6 +70,7 @@ CREATE TABLE IF NOT EXISTS assets (
   updated_at TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 1,
   dirty INTEGER NOT NULL DEFAULT 1,
+  acked_version INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT
 );
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import 'umean/styles/rich.css';
 import { ActivityBar } from './components/ActivityBar';
 import { AiPanel } from './components/AiPanel';
@@ -15,6 +15,9 @@ import { useLayoutMode } from './hooks/useLayoutMode';
 import { useLibrary } from './hooks/useLibrary';
 import { useNoteEditor } from './hooks/useNoteEditor';
 import { useSidebarCollapsed } from './hooks/useSidebarCollapsed';
+import { startSilentSync } from '@umean-note/shared';
+import { createDesktopSyncStore } from './lib/desktopSyncStore';
+import { readSyncSettings } from './lib/syncSettings';
 import type { EditorBridge } from './types';
 
 const idleEditor: EditorBridge = {
@@ -30,6 +33,10 @@ export function App() {
   const library = useLibrary(editorBridge);
   const layout = useLayoutMode(library.workspace);
   const aiPanel = useAiPanelCollapsed(library.workspace && layout.mode === 'normal');
+  const syncKick = useRef<() => void>(() => undefined);
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
+
   const editor = useNoteEditor({
     service: library.service,
     activeId: library.activeId,
@@ -37,13 +44,43 @@ export function App() {
     ready: library.ready,
     workspace: library.workspace,
     headingMode: library.headingMode,
-    onSaved: library.refresh,
+    onSaved: async () => {
+      await library.refresh();
+      syncKick.current();
+    },
     onRequestInsertSnippet: library.openInsertPicker,
   });
   editorBridge.current = {
     persistCurrent: editor.persistCurrent,
     cancelPendingSave: editor.cancelPendingSave,
   };
+
+  useEffect(() => {
+    const store = createDesktopSyncStore();
+    if (!store) {
+      return;
+    }
+    const handle = startSilentSync({
+      store,
+      getSettings: () => readSyncSettings(),
+      persistCurrent: () => editorBridge.current.persistCurrent(),
+      onRetarget: (from, to) => {
+        if (libraryRef.current.activeId === from) {
+          libraryRef.current.setActiveId(to);
+        }
+      },
+      onChanged: () => {
+        void libraryRef.current.refresh();
+      },
+    });
+    syncKick.current = handle.kick;
+    const onFocus = () => handle.kick();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      handle.stop();
+    };
+  }, []);
 
   const mode = layout.mode;
   const showActivity = mode === 'normal';

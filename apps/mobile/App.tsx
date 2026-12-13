@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
+import { useEffect, useState, useRef } from 'react';
+import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { Note, NoteId } from '@umean-note/shared';
+import { startSilentSync } from '@umean-note/shared';
 import { BottomTabs } from './src/components/BottomTabs';
 import { ItemActionSheet } from './src/components/ItemActionSheet';
 import { PromptModal } from './src/components/PromptModal';
@@ -12,6 +13,7 @@ import { EditorScreen } from './src/screens/EditorScreen';
 import { RandomTab } from './src/screens/RandomTab';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { ShelfTab } from './src/screens/ShelfTab';
+import { createMobileSyncStore } from './src/syncStore';
 
 type RenameState = {
   id: NoteId;
@@ -21,9 +23,52 @@ type RenameState = {
 
 function AppShell() {
   const library = useMobileLibrary();
-  const { colors, resolved, ready: settingsReady } = useAppSettings();
+  const { colors, resolved, ready: settingsReady, syncServerUrl, syncApiKey } = useAppSettings();
   const [rename, setRename] = useState<RenameState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const persistRef = useRef<(() => Promise<void>) | null>(null);
+  const syncKick = useRef<() => void>(() => undefined);
+  const libraryRef = useRef(library);
+  libraryRef.current = library;
+  const settingsRef = useRef({ serverUrl: syncServerUrl, apiKey: syncApiKey });
+  settingsRef.current = { serverUrl: syncServerUrl, apiKey: syncApiKey };
+
+  useEffect(() => {
+    let handle: { stop: () => void; kick: () => void } | null = null;
+    let cancelled = false;
+    void (async () => {
+      const store = await createMobileSyncStore();
+      if (cancelled) {
+        return;
+      }
+      handle = startSilentSync({
+        store,
+        getSettings: () => settingsRef.current,
+        persistCurrent: async () => {
+          await persistRef.current?.();
+        },
+        onRetarget: (from, to) => {
+          if (libraryRef.current.activeId === from) {
+            libraryRef.current.setActiveId(to);
+          }
+        },
+        onChanged: () => {
+          void libraryRef.current.refresh();
+        },
+      });
+      syncKick.current = handle.kick;
+    })();
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        syncKick.current();
+      }
+    });
+    return () => {
+      cancelled = true;
+      appState.remove();
+      handle?.stop();
+    };
+  }, []);
 
   const openRename = (item: Note, label: string) => {
     setRename({ id: item.id, title: item.title, label });
@@ -109,7 +154,11 @@ function AppShell() {
             void library.moveNote(library.activeBookId, id, delta);
           }}
           onBack={() => void library.backFromEditor()}
-          onSaved={() => library.refresh()}
+          onSaved={async () => {
+            await library.refresh();
+            syncKick.current();
+          }}
+          persistRef={persistRef}
         />
       ) : (
         <>

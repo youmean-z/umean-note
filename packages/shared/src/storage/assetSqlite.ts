@@ -11,11 +11,12 @@ type AssetRow = {
   updated_at: string;
   version: number;
   dirty: number;
+  acked_version: number;
   deleted_at: string | null;
 };
 
 const ASSET_COLUMNS = `
-  storage_key, note_id, mime, size, created_at, updated_at, version, dirty, deleted_at
+  storage_key, note_id, mime, size, created_at, updated_at, version, dirty, acked_version, deleted_at
 `;
 
 function nowIso(): string {
@@ -31,6 +32,7 @@ function assetFromRow(row: AssetRow): Asset {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     version: row.version,
+    ackedVersion: row.acked_version ?? 0,
     dirty: row.dirty !== 0,
     deletedAt: row.deleted_at,
   };
@@ -74,13 +76,14 @@ export class SqliteAssetRepository {
     const createdAt = input.createdAt ?? stamp;
     const updatedAt = input.updatedAt ?? stamp;
     const version = input.version ?? 1;
+    const ackedVersion = input.ackedVersion ?? 0;
     const dirty = input.dirty ?? true;
     const deletedAt = input.deletedAt ?? null;
 
     await this.db.run(
       `INSERT INTO assets (
-        storage_key, note_id, mime, size, created_at, updated_at, version, dirty, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        storage_key, note_id, mime, size, created_at, updated_at, version, dirty, acked_version, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(storage_key) DO NOTHING`,
       [
         input.storageKey,
@@ -91,6 +94,7 @@ export class SqliteAssetRepository {
         updatedAt,
         version,
         dirty ? 1 : 0,
+        ackedVersion,
         deletedAt,
       ],
     );
@@ -110,15 +114,47 @@ export class SqliteAssetRepository {
     return existing;
   }
 
-  async markClean(storageKeys: string[]): Promise<void> {
-    if (storageKeys.length === 0) {
-      return;
+  async markClean(entries: Array<{ storageKey: string; version: number }>): Promise<void> {
+    for (const entry of entries) {
+      await this.db.run(
+        `UPDATE assets SET dirty = 0, acked_version = version WHERE storage_key = ? AND version = ?`,
+        [entry.storageKey, entry.version],
+      );
     }
-    const placeholders = storageKeys.map(() => '?').join(', ');
+  }
+
+  async applyRemote(asset: Asset): Promise<void> {
+    const stamp = asset.updatedAt || nowIso();
     await this.db.run(
-      `UPDATE assets SET dirty = 0 WHERE storage_key IN (${placeholders})`,
-      storageKeys,
+      `INSERT INTO assets (
+        storage_key, note_id, mime, size, created_at, updated_at, version, dirty, acked_version, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      ON CONFLICT(storage_key) DO UPDATE SET
+        note_id = excluded.note_id,
+        mime = excluded.mime,
+        size = excluded.size,
+        created_at = excluded.created_at,
+        updated_at = excluded.updated_at,
+        version = excluded.version,
+        dirty = 0,
+        acked_version = excluded.acked_version,
+        deleted_at = excluded.deleted_at`,
+      [
+        asset.storageKey,
+        asset.noteId,
+        asset.mime,
+        asset.size,
+        asset.createdAt || stamp,
+        stamp,
+        asset.version,
+        asset.version,
+        asset.deletedAt,
+      ],
     );
+  }
+
+  async hardDelete(storageKey: string): Promise<void> {
+    await this.db.run(`DELETE FROM assets WHERE storage_key = ?`, [storageKey]);
   }
 
   async softDelete(storageKey: string): Promise<void> {

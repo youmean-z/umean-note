@@ -188,8 +188,8 @@ export class NoteService {
     return this.repo.listDirty();
   }
 
-  async markClean(ids: NoteId[]): Promise<void> {
-    return this.repo.markClean(ids);
+  async markClean(entries: Array<{ id: NoteId; version: number }>): Promise<void> {
+    return this.repo.markClean(entries);
   }
 
   async insertSnippetIntoNote(snippetId: NoteId, noteId: NoteId): Promise<Note> {

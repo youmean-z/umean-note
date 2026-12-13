@@ -1,6 +1,7 @@
 import {
   configureIdGenerator,
   createMemoryIdStateStore,
+  KV_SYNC_ORIGIN,
   LocalRandomAllocator,
   MemoryNoteRepository,
   NoteService,
@@ -20,10 +21,12 @@ export async function bootDesktopIds(): Promise<void> {
   if (!booted) {
     if (hasIpcBridge()) {
       const initial = await window.umeanNote.idState.read();
+      const origin = await window.umeanNote.kv.read(KV_SYNC_ORIGIN);
       configureIdGenerator(
         new SnowflakeIdGenerator({
           store: new IpcIdStateStore(initial),
           allocator: new LocalRandomAllocator(),
+          localPoolSync: !origin,
         }),
       );
     } else {

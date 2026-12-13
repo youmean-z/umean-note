@@ -17,7 +17,7 @@ function nowIso(): string {
 
 const NOTE_COLUMNS = `
   id, kind, parent_id, title, content, tags, cited_in, child_order,
-  created_at, updated_at, version, dirty, deleted_at
+  created_at, updated_at, version, dirty, acked_version, deleted_at
 `;
 
 export class SqliteNoteRepository implements NoteRepository {
@@ -31,11 +31,11 @@ export class SqliteNoteRepository implements NoteRepository {
     return rows.map(noteFromRow);
   }
 
-  async get(id: NoteId): Promise<Note | null> {
-    const row = await this.db.get<NoteRow>(
-      `SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ? AND deleted_at IS NULL`,
-      [id],
-    );
+  async get(id: NoteId, options?: { includeDeleted?: boolean }): Promise<Note | null> {
+    const sql = options?.includeDeleted
+      ? `SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`
+      : `SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ? AND deleted_at IS NULL`;
+    const row = await this.db.get<NoteRow>(sql, [id]);
     return row ? noteFromRow(row) : null;
   }
 
@@ -60,6 +60,7 @@ export class SqliteNoteRepository implements NoteRepository {
       createdAt: stamp,
       updatedAt: stamp,
       version: input.version ?? 1,
+      ackedVersion: input.ackedVersion ?? 0,
       dirty: input.dirty ?? true,
       deletedAt: input.deletedAt ?? null,
     };
@@ -67,8 +68,8 @@ export class SqliteNoteRepository implements NoteRepository {
     await this.db.run(
       `INSERT INTO notes (
         id, kind, parent_id, title, content, tags, cited_in, child_order,
-        created_at, updated_at, version, dirty, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        created_at, updated_at, version, dirty, acked_version, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         values.id,
         values.kind,
@@ -82,6 +83,7 @@ export class SqliteNoteRepository implements NoteRepository {
         values.updated_at,
         values.version,
         values.dirty,
+        values.acked_version,
         values.deleted_at,
       ],
     );
@@ -112,13 +114,19 @@ export class SqliteNoteRepository implements NoteRepository {
       updatedAt: nowIso(),
       version: patch.version !== undefined ? patch.version : existing.version + 1,
       dirty: patch.dirty !== undefined ? patch.dirty : remoteApply ? false : true,
+      ackedVersion:
+        patch.ackedVersion !== undefined
+          ? patch.ackedVersion
+          : remoteApply
+            ? (patch.version ?? existing.version)
+            : existing.ackedVersion,
       deletedAt: patch.deletedAt !== undefined ? patch.deletedAt : existing.deletedAt,
     };
     const values = noteToRowValues(next);
     await this.db.run(
       `UPDATE notes SET
         parent_id = ?, title = ?, content = ?, tags = ?, cited_in = ?, child_order = ?,
-        updated_at = ?, version = ?, dirty = ?, deleted_at = ?
+        updated_at = ?, version = ?, dirty = ?, acked_version = ?, deleted_at = ?
       WHERE id = ?`,
       [
         values.parent_id,
@@ -130,6 +138,7 @@ export class SqliteNoteRepository implements NoteRepository {
         values.updated_at,
         values.version,
         values.dirty,
+        values.acked_version,
         values.deleted_at,
         id,
       ],
@@ -154,11 +163,53 @@ export class SqliteNoteRepository implements NoteRepository {
     return rows.map(noteFromRow);
   }
 
-  async markClean(ids: NoteId[]): Promise<void> {
-    if (ids.length === 0) {
-      return;
+  async markClean(entries: Array<{ id: NoteId; version: number }>): Promise<void> {
+    for (const entry of entries) {
+      await this.db.run(
+        `UPDATE notes SET dirty = 0, acked_version = version WHERE id = ? AND version = ?`,
+        [entry.id, entry.version],
+      );
     }
-    const placeholders = ids.map(() => '?').join(', ');
-    await this.db.run(`UPDATE notes SET dirty = 0 WHERE id IN (${placeholders})`, ids);
+  }
+
+  async applyRemote(note: Note): Promise<void> {
+    const stored: Note = { ...note, dirty: false, ackedVersion: note.version };
+    const values = noteToRowValues(stored);
+    await this.db.run(
+      `INSERT INTO notes (
+        id, kind, parent_id, title, content, tags, cited_in, child_order,
+        created_at, updated_at, version, dirty, acked_version, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        kind = excluded.kind,
+        parent_id = excluded.parent_id,
+        title = excluded.title,
+        content = excluded.content,
+        tags = excluded.tags,
+        cited_in = excluded.cited_in,
+        child_order = excluded.child_order,
+        created_at = excluded.created_at,
+        updated_at = excluded.updated_at,
+        version = excluded.version,
+        dirty = 0,
+        acked_version = excluded.acked_version,
+        deleted_at = excluded.deleted_at`,
+      [
+        values.id,
+        values.kind,
+        values.parent_id,
+        values.title,
+        values.content,
+        values.tags,
+        values.cited_in,
+        values.child_order,
+        values.created_at,
+        values.updated_at,
+        values.version,
+        values.dirty,
+        values.acked_version,
+        values.deleted_at,
+      ],
+    );
   }
 }

@@ -1,5 +1,5 @@
 import { app, protocol } from 'electron';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, sep } from 'node:path';
 import {
   ASSET_DISPLAY_HOST,
@@ -44,6 +44,42 @@ export async function saveAssetBytes(
     dirty: true,
   });
   return relativeKey;
+}
+
+export function readAssetBytes(relativeKey: string): Uint8Array | null {
+  try {
+    return readFileSync(resolveAssetPath(relativeKey));
+  } catch {
+    return null;
+  }
+}
+
+export async function writeAssetFile(
+  relativeKey: string,
+  bytes: Uint8Array,
+  noteId: NoteId,
+): Promise<void> {
+  if (!isValidAssetRelativeKey(relativeKey)) {
+    throw new Error(`invalid asset relative key: ${relativeKey}`);
+  }
+  const full = resolveAssetPath(relativeKey);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, bytes);
+  await dbApi.assets.upsert({
+    storageKey: relativeKey,
+    noteId,
+    mime: 'image/jpeg',
+    size: bytes.byteLength,
+    dirty: true,
+  });
+}
+
+export function deleteAssetFile(relativeKey: string): void {
+  try {
+    unlinkSync(resolveAssetPath(relativeKey));
+  } catch {
+    /* already gone */
+  }
 }
 
 /** Must run before `app.whenReady()`. */

@@ -1,12 +1,12 @@
 import { KV_ASSET_SYNC_CURSOR, KV_SYNC_CURSOR } from './schema.js';
 import type { SqlDriver } from './sql.js';
 
-async function readKv(db: SqlDriver, key: string): Promise<string | null> {
+export async function readKv(db: SqlDriver, key: string): Promise<string | null> {
   const row = await db.get<{ value: string }>(`SELECT value FROM kv WHERE key = ?`, [key]);
   return row?.value ?? null;
 }
 
-async function writeKv(db: SqlDriver, key: string, cursor: string): Promise<void> {
+export async function writeKv(db: SqlDriver, key: string, cursor: string): Promise<void> {
   await db.run(
     `INSERT INTO kv (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,

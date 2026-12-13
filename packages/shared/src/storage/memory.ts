@@ -27,6 +27,7 @@ export class MemoryNoteRepository implements NoteRepository {
         ...note,
         childOrder: note.childOrder ?? [],
         version: note.version ?? 1,
+        ackedVersion: note.ackedVersion ?? 0,
         dirty: note.dirty ?? true,
         deletedAt: note.deletedAt ?? null,
       });
@@ -39,9 +40,9 @@ export class MemoryNoteRepository implements NoteRepository {
     return filtered.sort(sortByUpdatedDesc);
   }
 
-  async get(id: NoteId): Promise<Note | null> {
+  async get(id: NoteId, options?: { includeDeleted?: boolean }): Promise<Note | null> {
     const note = this.notes.get(id);
-    if (!note || note.deletedAt) {
+    if (!note || (!options?.includeDeleted && note.deletedAt)) {
       return null;
     }
     return note;
@@ -67,6 +68,7 @@ export class MemoryNoteRepository implements NoteRepository {
       createdAt: stamp,
       updatedAt: stamp,
       version: input.version ?? 1,
+      ackedVersion: input.ackedVersion ?? 0,
       dirty: input.dirty ?? true,
       deletedAt: input.deletedAt ?? null,
     };
@@ -94,6 +96,12 @@ export class MemoryNoteRepository implements NoteRepository {
       updatedAt: nowIso(),
       version: patch.version !== undefined ? patch.version : existing.version + 1,
       dirty: patch.dirty !== undefined ? patch.dirty : remoteApply ? false : true,
+      ackedVersion:
+        patch.ackedVersion !== undefined
+          ? patch.ackedVersion
+          : remoteApply
+            ? (patch.version ?? existing.version)
+            : existing.ackedVersion,
       deletedAt: patch.deletedAt !== undefined ? patch.deletedAt : existing.deletedAt,
     };
     this.notes.set(id, next);
@@ -120,13 +128,17 @@ export class MemoryNoteRepository implements NoteRepository {
       .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
   }
 
-  async markClean(ids: NoteId[]): Promise<void> {
-    for (const id of ids) {
-      const note = this.notes.get(id);
-      if (!note) {
+  async markClean(entries: Array<{ id: NoteId; version: number }>): Promise<void> {
+    for (const entry of entries) {
+      const note = this.notes.get(entry.id);
+      if (!note || note.version !== entry.version) {
         continue;
       }
-      this.notes.set(id, { ...note, dirty: false });
+      this.notes.set(entry.id, { ...note, dirty: false, ackedVersion: note.version });
     }
+  }
+
+  async applyRemote(note: Note): Promise<void> {
+    this.notes.set(note.id, { ...note, dirty: false, ackedVersion: note.version });
   }
 }

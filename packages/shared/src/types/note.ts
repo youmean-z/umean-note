@@ -35,6 +35,8 @@ export interface Note {
   updatedAt: string;
   /** Monotonic revision for sync conflict detection. */
   version: number;
+  /** Last version the sync server has acknowledged. 0 means never synced. */
+  ackedVersion: number;
   /** Local edits not yet acknowledged by the sync server. */
   dirty: boolean;
   /** Tombstone timestamp; null means active. */
@@ -51,6 +53,7 @@ export interface CreateNoteInput {
   citedIn?: NoteId[];
   childOrder?: NoteId[];
   version?: number;
+  ackedVersion?: number;
   dirty?: boolean;
   deletedAt?: string | null;
 }
@@ -64,6 +67,7 @@ export interface UpdateNoteInput {
   childOrder?: NoteId[];
   /** When set, replaces version instead of bumping (remote apply). */
   version?: number;
+  ackedVersion?: number;
   dirty?: boolean;
   deletedAt?: string | null;
 }

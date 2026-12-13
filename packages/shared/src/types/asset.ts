@@ -9,6 +9,8 @@ export type Asset = {
   createdAt: string;
   updatedAt: string;
   version: number;
+  /** Last version the sync server has acknowledged. 0 means never synced. */
+  ackedVersion: number;
   dirty: boolean;
   deletedAt: string | null;
 };
@@ -22,6 +24,7 @@ export type UpsertAssetInput = {
   createdAt?: string;
   updatedAt?: string;
   version?: number;
+  ackedVersion?: number;
   dirty?: boolean;
   deletedAt?: string | null;
 };

@@ -13,6 +13,7 @@ export type NoteRow = {
   updated_at: string;
   version: number;
   dirty: number;
+  acked_version: number;
   deleted_at: string | null;
 };
 
@@ -59,6 +60,7 @@ export function noteFromRow(row: NoteRow): Note {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     version: row.version,
+    ackedVersion: row.acked_version ?? 0,
     dirty: row.dirty !== 0,
     deletedAt: row.deleted_at,
   };
@@ -78,6 +80,7 @@ export function noteToRowValues(note: Note): SqlInsertValues {
     updated_at: note.updatedAt,
     version: note.version,
     dirty: note.dirty ? 1 : 0,
+    acked_version: note.ackedVersion ?? 0,
     deleted_at: note.deletedAt,
   };
 }
@@ -95,5 +98,6 @@ export type SqlInsertValues = {
   updated_at: string;
   version: number;
   dirty: number;
+  acked_version: number;
   deleted_at: string | null;
 };

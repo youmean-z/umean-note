@@ -166,6 +166,29 @@ async function migrateToV4(db: SqlDriver): Promise<void> {
   }
 }
 
+async function addColumnIfMissing(
+  db: SqlDriver,
+  table: string,
+  column: string,
+  definition: string,
+): Promise<void> {
+  const cols = await db.all<{ name: string }>(`PRAGMA table_info(${table})`);
+  if (cols.some((col) => col.name === column)) {
+    return;
+  }
+  await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+
+async function migrateToV5(db: SqlDriver): Promise<void> {
+  await addColumnIfMissing(db, 'notes', 'acked_version', 'INTEGER NOT NULL DEFAULT 0');
+  const assetTable = await db.get<{ name: string }>(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'assets'`,
+  );
+  if (assetTable) {
+    await addColumnIfMissing(db, 'assets', 'acked_version', 'INTEGER NOT NULL DEFAULT 0');
+  }
+}
+
 export async function migrateDatabase(db: SqlDriver): Promise<void> {
   await db.exec('PRAGMA foreign_keys = ON;');
   const row = await db.get<{ user_version: number }>('PRAGMA user_version');
@@ -190,6 +213,10 @@ export async function migrateDatabase(db: SqlDriver): Promise<void> {
   if (current === 3) {
     await migrateToV4(db);
     current = 4;
+  }
+  if (current === 4) {
+    await migrateToV5(db);
+    current = 5;
   }
 
   await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);

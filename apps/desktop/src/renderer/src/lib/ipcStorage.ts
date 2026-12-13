@@ -21,8 +21,8 @@ export class IpcNoteRepository implements NoteRepository {
     return bridge().notes.list(options);
   }
 
-  get(id: NoteId): Promise<Note | null> {
-    return bridge().notes.get(id);
+  get(id: NoteId, options?: { includeDeleted?: boolean }): Promise<Note | null> {
+    return bridge().notes.get(id, options);
   }
 
   create(input: CreateNoteInput = {}): Promise<Note> {
@@ -44,8 +44,12 @@ export class IpcNoteRepository implements NoteRepository {
     return bridge().notes.listDirty();
   }
 
-  markClean(ids: NoteId[]): Promise<void> {
-    return bridge().notes.markClean(ids);
+  markClean(entries: Array<{ id: NoteId; version: number }>): Promise<void> {
+    return bridge().notes.markClean(entries);
+  }
+
+  applyRemote(note: Note): Promise<void> {
+    return bridge().notes.applyRemote(note);
   }
 }
 

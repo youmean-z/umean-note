@@ -370,5 +370,6 @@ export function useMobileLibrary() {
     moveBook,
     moveNote,
     insertSnippetIntoActiveNote,
+    setActiveId,
   };
 }
