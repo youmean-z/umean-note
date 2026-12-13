@@ -25,6 +25,10 @@ export interface UmeanNoteBridge {
     write(state: IdGeneratorState): Promise<void>;
     flush(): Promise<void>;
   };
+  assets: {
+    /** Persist compressed JPEG bytes; returns relative key `YYYY/MM/DD/<id>.jpg`. */
+    save(bytes: ArrayBuffer, noteId: NoteId): Promise<string>;
+  };
 }
 
 declare global {

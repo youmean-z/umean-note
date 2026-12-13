@@ -1,5 +1,6 @@
-import { LIBRARY_NOTE_ID } from '../types/note.js';
-import { SCHEMA_SQL, SCHEMA_VERSION, KV_SHELF_ORDER } from './schema.js';
+import { collectImageSrcs, parseAssetSrc } from '../asset/index.js';
+import { LIBRARY_NOTE_ID, type NoteContent } from '../types/note.js';
+import { ASSETS_TABLE_SQL, SCHEMA_SQL, SCHEMA_VERSION, KV_SHELF_ORDER } from './schema.js';
 import type { SqlDriver } from './sql.js';
 
 type MigrateRow = {
@@ -131,6 +132,40 @@ async function migrateToV3(db: SqlDriver): Promise<void> {
   await db.run(`DELETE FROM kv WHERE key = ?`, [KV_SHELF_ORDER]);
 }
 
+async function migrateToV4(db: SqlDriver): Promise<void> {
+  await db.exec(ASSETS_TABLE_SQL);
+
+  const notes = await db.all<{ id: number; content: string }>(
+    `SELECT id, content FROM notes WHERE deleted_at IS NULL`,
+  );
+  const stamp = new Date().toISOString();
+
+  for (const note of notes) {
+    let doc: NoteContent;
+    try {
+      doc = JSON.parse(note.content) as NoteContent;
+    } catch {
+      continue;
+    }
+    if (!doc || typeof doc !== 'object') {
+      continue;
+    }
+    for (const src of collectImageSrcs(doc)) {
+      const key = parseAssetSrc(src);
+      if (!key) {
+        continue;
+      }
+      await db.run(
+        `INSERT INTO assets (
+          storage_key, note_id, mime, size, created_at, updated_at, version, dirty, deleted_at
+        ) VALUES (?, ?, 'image/jpeg', 0, ?, ?, 1, 1, NULL)
+        ON CONFLICT(storage_key) DO NOTHING`,
+        [key, note.id, stamp, stamp],
+      );
+    }
+  }
+}
+
 export async function migrateDatabase(db: SqlDriver): Promise<void> {
   await db.exec('PRAGMA foreign_keys = ON;');
   const row = await db.get<{ user_version: number }>('PRAGMA user_version');
@@ -151,6 +186,10 @@ export async function migrateDatabase(db: SqlDriver): Promise<void> {
   if (current === 2) {
     await migrateToV3(db);
     current = 3;
+  }
+  if (current === 3) {
+    await migrateToV4(db);
+    current = 4;
   }
 
   await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);

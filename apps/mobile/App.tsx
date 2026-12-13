@@ -101,6 +101,13 @@ function AppShell() {
           onCloseDrawer={() => library.setDrawerOpen(false)}
           onSelectArticle={library.openNoteInBook}
           onCreateArticle={() => void library.createNoteAndOpen()}
+          onDeleteArticle={(id) => void library.remove(id)}
+          onMoveArticle={(id, delta) => {
+            if (library.activeBookId == null) {
+              return;
+            }
+            void library.moveNote(library.activeBookId, id, delta);
+          }}
           onBack={() => void library.backFromEditor()}
           onSaved={() => library.refresh()}
         />

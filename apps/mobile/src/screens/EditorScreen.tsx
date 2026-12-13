@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -7,7 +7,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { RichText, Toolbar, useEditorBridge } from '@10play/tentap-editor';
+import {
+  RichText,
+  useEditorBridge,
+  type EditorBridge,
+} from '@10play/tentap-editor';
 import { createTenTapBridges } from 'umean/tentap';
 import { editorHtml } from 'umean/tentap/editor-html';
 import {
@@ -19,10 +23,24 @@ import {
   type NoteService,
 } from '@umean-note/shared';
 import { ArticleDrawer } from '../components/ArticleDrawer';
+import {
+  buildToolbarTheme,
+  NoteEditorToolbar,
+} from '../components/editor-toolbar';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { useMobileEditor } from '../hooks/useMobileEditor';
-import type { ColorTokens } from '../theme';
+import { contentToPersistedAssets } from '../lib/assets';
+import {
+  hardRevealCaretSmooth,
+  toolbarBottomOffset,
+  useKeyboardHeight,
+} from '../lib/editorKeyboardScroll';
+import { pickLibraryImage, takeCameraImage } from '../lib/pickAndSaveImage';
+
+type ImageCapableEditor = EditorBridge & {
+  setImage?: (src: string) => void;
+};
 
 type EditorScreenProps = {
   service: NoteService | null;
@@ -39,50 +57,11 @@ type EditorScreenProps = {
   onCloseDrawer: () => void;
   onSelectArticle: (id: NoteId) => void;
   onCreateArticle: () => void;
+  onDeleteArticle: (id: NoteId) => void;
+  onMoveArticle: (id: NoteId, delta: -1 | 1) => void;
   onBack: () => void;
   onSaved: () => Promise<unknown>;
 };
-
-function buildToolbarTheme(colors: ColorTokens) {
-  return {
-    toolbar: {
-      toolbarBody: {
-        flexGrow: 0,
-        flexShrink: 0,
-        height: 40,
-        minHeight: 40,
-        maxHeight: 40,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        borderBottomWidth: 0,
-        borderTopColor: colors.line,
-        backgroundColor: colors.panel,
-        minWidth: '100%' as const,
-      },
-      toolbarButton: {
-        paddingHorizontal: 6,
-        backgroundColor: colors.panel,
-        alignItems: 'center' as const,
-        justifyContent: 'center' as const,
-      },
-      iconWrapper: {
-        borderRadius: 4,
-        backgroundColor: colors.panel,
-        padding: 2,
-      },
-      icon: {
-        height: 20,
-        width: 20,
-        tintColor: colors.muted,
-      },
-      iconWrapperActive: {
-        backgroundColor: colors.accentSoft,
-      },
-      iconActive: {
-        tintColor: colors.accent,
-      },
-    },
-  };
-}
 
 export function EditorScreen({
   service,
@@ -99,11 +78,17 @@ export function EditorScreen({
   onCloseDrawer,
   onSelectArticle,
   onCreateArticle,
+  onDeleteArticle,
+  onMoveArticle,
   onBack,
   onSaved,
 }: EditorScreenProps) {
   const { colors } = useAppSettings();
+  const { height: keyboardHeight, durationMs: keyboardDurationMs } =
+    useKeyboardHeight();
+  const keyboardUp = keyboardHeight > 0;
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [imageSheetOpen, setImageSheetOpen] = useState(false);
   const scheduleSaveRef = useRef<() => void>(() => undefined);
   const insertCaretRef = useRef<number>(1);
 
@@ -121,7 +106,7 @@ export function EditorScreen({
     customSource: editorHtml,
     bridgeExtensions: bridges,
     autofocus: false,
-    avoidIosKeyboard: true,
+    avoidIosKeyboard: false,
     theme: toolbarTheme as never,
     onChange: () => {
       scheduleSaveRef.current();
@@ -142,10 +127,62 @@ export function EditorScreen({
     onBack();
   };
 
-  const openSnippetPicker = () => {
+  const openSnippetPicker = useCallback(() => {
     const selection = editor.getEditorState().selection;
     insertCaretRef.current = selection?.from ?? 1;
     setPickerOpen(true);
+  }, [editor]);
+
+  useEffect(() => {
+    if (!keyboardUp) {
+      hardRevealCaretSmooth(editor, 0, false);
+      return;
+    }
+    const run = () =>
+      hardRevealCaretSmooth(editor, keyboardHeight, true, keyboardDurationMs);
+    run();
+    const t = setTimeout(run, 120);
+    return () => clearTimeout(t);
+  }, [editor, keyboardUp, keyboardHeight, keyboardDurationMs]);
+
+  const insertImageSrc = useCallback(
+    async (src: string) => {
+      const bridge = editor as ImageCapableEditor;
+      let sent = false;
+      for (let i = 0; i < 20; i += 1) {
+        const ready = Boolean(
+          editor.webviewRef.current &&
+            (editor.getEditorState() as { isReady?: boolean }).isReady,
+        );
+        if (ready && typeof bridge.setImage === 'function') {
+          bridge.setImage(src);
+          sent = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      if (!sent && typeof bridge.setImage === 'function') {
+        bridge.setImage(src);
+      }
+      editor.focus();
+      scheduleSave();
+    },
+    [editor, scheduleSave],
+  );
+
+  const handlePickImageSource = async (source: 'camera' | 'library') => {
+    setImageSheetOpen(false);
+    if (activeId == null) {
+      return;
+    }
+    const picked =
+      source === 'camera'
+        ? await takeCameraImage(activeId)
+        : await pickLibraryImage(activeId);
+    if (!picked) {
+      return;
+    }
+    await insertImageSrc(picked.dataUri);
   };
 
   const handlePickSnippet = async (snippetId: NoteId) => {
@@ -165,7 +202,8 @@ export function EditorScreen({
       snippet.content,
     );
     editor.setContent(next);
-    await service.saveContent(activeId, next, titleFromContent(next));
+    const persisted = contentToPersistedAssets(next);
+    await service.saveContent(activeId, persisted, titleFromContent(persisted));
     await service.citeSnippet(snippetId, activeId);
     await onSaved();
   };
@@ -184,6 +222,8 @@ export function EditorScreen({
     onCreateArticle();
   };
 
+  const toolbarBottom = toolbarBottomOffset(keyboardHeight);
+
   return (
     <View style={[styles.root, { backgroundColor: colors.paper }]}>
       <ScreenHeader
@@ -192,27 +232,22 @@ export function EditorScreen({
         rightLabel={showArticleDrawer ? '文章' : undefined}
         onRightPress={showArticleDrawer ? onOpenDrawer : undefined}
       />
-      <View style={styles.editor}>
-        <RichText editor={editor} />
-      </View>
-
-      <View
-        style={[
-          styles.toolbarRow,
-          { borderTopColor: colors.line, backgroundColor: colors.panel },
-        ]}
-      >
-        <View style={styles.toolbarGrow}>
-          <Toolbar editor={editor} hidden={false} />
+      <View style={styles.editorColumn}>
+        <View style={styles.editor}>
+          <RichText editor={editor} />
         </View>
-        {canInsertSnippet ? (
-          <Pressable
-            style={[styles.snippetBtn, { borderLeftColor: colors.line }]}
-            onPress={openSnippetPicker}
-            hitSlop={6}
-          >
-            <Text style={[styles.snippetBtnText, { color: colors.accent }]}>随记</Text>
-          </Pressable>
+
+        {keyboardUp ? (
+          <NoteEditorToolbar
+            editor={editor}
+            colors={colors}
+            headingMode={headingMode}
+            canInsertSnippet={canInsertSnippet}
+            bottom={toolbarBottom}
+            onRequestImage={() => setImageSheetOpen(true)}
+            onRequestSnippet={openSnippetPicker}
+            onAfterCommand={scheduleSave}
+          />
         ) : null}
       </View>
 
@@ -225,6 +260,8 @@ export function EditorScreen({
           onClose={onCloseDrawer}
           onSelect={(id) => void handleSelectArticle(id)}
           onCreate={() => void handleCreateArticle()}
+          onDelete={(id) => void onDeleteArticle(id)}
+          onMove={(id, delta) => void onMoveArticle(id, delta)}
         />
       ) : null}
 
@@ -251,10 +288,51 @@ export function EditorScreen({
                   style={[styles.sheetItem, { borderTopColor: colors.line }]}
                   onPress={() => void handlePickSnippet(item.id)}
                 >
-                  <Text style={[styles.sheetItemText, { color: colors.ink }]}>{item.title}</Text>
+                  <Text style={[styles.sheetItemText, { color: colors.ink }]}>
+                    {item.title}
+                  </Text>
                 </Pressable>
               )}
             />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={imageSheetOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setImageSheetOpen(false)}
+      >
+        <Pressable
+          style={styles.sheetBackdrop}
+          onPress={() => setImageSheetOpen(false)}
+        >
+          <Pressable
+            style={[styles.sheet, { backgroundColor: colors.panel }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <Text style={[styles.sheetTitle, { color: colors.ink }]}>插入图片</Text>
+            <Pressable
+              style={[styles.sheetItem, { borderTopColor: colors.line }]}
+              onPress={() => void handlePickImageSource('camera')}
+            >
+              <Text style={[styles.sheetItemText, { color: colors.ink }]}>拍照</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.sheetItem, { borderTopColor: colors.line }]}
+              onPress={() => void handlePickImageSource('library')}
+            >
+              <Text style={[styles.sheetItemText, { color: colors.ink }]}>
+                从相册选择
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.sheetItem, { borderTopColor: colors.line }]}
+              onPress={() => setImageSheetOpen(false)}
+            >
+              <Text style={[styles.sheetItemText, { color: colors.muted }]}>取消</Text>
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
@@ -266,31 +344,13 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  editor: {
+  editorColumn: {
     flex: 1,
     minHeight: 0,
   },
-  toolbarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    height: 40,
-  },
-  toolbarGrow: {
+  editor: {
     flex: 1,
-    minWidth: 0,
-    height: 40,
-  },
-  snippetBtn: {
-    paddingHorizontal: 12,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderLeftWidth: StyleSheet.hairlineWidth,
-  },
-  snippetBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
+    minHeight: 0,
   },
   sheetBackdrop: {
     flex: 1,

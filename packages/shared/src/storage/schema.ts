@@ -1,8 +1,9 @@
 /** Current schema revision stored in SQLite `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const KV_ID_STATE = 'idState';
 export const KV_SYNC_CURSOR = 'syncCursor';
+export const KV_ASSET_SYNC_CURSOR = 'assetSyncCursor';
 /** @deprecated Migrated into library note childOrder in schema v3. */
 export const KV_SHELF_ORDER = 'shelfOrder';
 
@@ -30,8 +31,43 @@ CREATE INDEX IF NOT EXISTS idx_notes_updated_at ON notes(updated_at);
 CREATE INDEX IF NOT EXISTS idx_notes_dirty ON notes(dirty);
 CREATE INDEX IF NOT EXISTS idx_notes_deleted_at ON notes(deleted_at);
 
+CREATE TABLE IF NOT EXISTS assets (
+  storage_key TEXT PRIMARY KEY NOT NULL,
+  note_id INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  deleted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_assets_note_id ON assets(note_id);
+CREATE INDEX IF NOT EXISTS idx_assets_dirty ON assets(dirty);
+CREATE INDEX IF NOT EXISTS idx_assets_deleted_at ON assets(deleted_at);
+
 CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
 );
+`;
+
+/** Assets DDL only — used by migrateToV4 on existing DBs. */
+export const ASSETS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS assets (
+  storage_key TEXT PRIMARY KEY NOT NULL,
+  note_id INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  dirty INTEGER NOT NULL DEFAULT 1,
+  deleted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_assets_note_id ON assets(note_id);
+CREATE INDEX IF NOT EXISTS idx_assets_dirty ON assets(dirty);
+CREATE INDEX IF NOT EXISTS idx_assets_deleted_at ON assets(deleted_at);
 `;

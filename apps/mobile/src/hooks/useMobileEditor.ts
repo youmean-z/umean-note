@@ -7,6 +7,7 @@ import {
   type NoteService,
 } from '@umean-note/shared';
 import type { EditorBridge } from '@10play/tentap-editor';
+import { contentToDisplayAssets, contentToPersistedAssets } from '../lib/assets';
 
 type UseMobileEditorOptions = {
   editor: EditorBridge;
@@ -49,11 +50,12 @@ export function useMobileEditor({
     }
     try {
       const json = (await editor.getJSON()) as NoteContent;
+      const persisted = contentToPersistedAssets(json);
       const current = await svc.get(id);
       if (!current) {
         return;
       }
-      await svc.saveContent(id, json, titleFromContent(json));
+      await svc.saveContent(id, persisted, titleFromContent(persisted));
       await onSavedRef.current?.();
     } catch {
       /* WebView may not be ready yet */
@@ -83,7 +85,12 @@ export function useMobileEditor({
         if (cancelled || !note) {
           return;
         }
-        editor.setContent(note.content?.type ? note.content : emptyDoc);
+        const raw = note.content?.type ? note.content : emptyDoc;
+        const display = await contentToDisplayAssets(raw);
+        if (cancelled) {
+          return;
+        }
+        editor.setContent(display);
       } finally {
         // Allow bridge to apply content before treating updates as dirty.
         setTimeout(() => {

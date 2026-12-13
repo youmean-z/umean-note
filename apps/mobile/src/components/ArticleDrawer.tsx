@@ -2,6 +2,7 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Note, NoteId } from '@umean-note/shared';
 import { useAppSettings } from '../hooks/useAppSettings';
+import { presentItemActions } from '../itemActions';
 
 type ArticleDrawerProps = {
   visible: boolean;
@@ -11,6 +12,8 @@ type ArticleDrawerProps = {
   onClose: () => void;
   onSelect: (id: NoteId) => void;
   onCreate: () => void;
+  onDelete: (id: NoteId) => void;
+  onMove: (id: NoteId, delta: -1 | 1) => void;
 };
 
 export function ArticleDrawer({
@@ -21,6 +24,8 @@ export function ArticleDrawer({
   onClose,
   onSelect,
   onCreate,
+  onDelete,
+  onMove,
 }: ArticleDrawerProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppSettings();
@@ -43,6 +48,7 @@ export function ArticleDrawer({
           <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
             {bookTitle || '文章'}
           </Text>
+          <Text style={[styles.hint, { color: colors.muted }]}>长按文章可排序或删除</Text>
           <Pressable
             style={[styles.createBtn, { backgroundColor: colors.accent }]}
             onPress={onCreate}
@@ -64,6 +70,13 @@ export function ArticleDrawer({
                     active ? { backgroundColor: colors.accentSoft } : null,
                   ]}
                   onPress={() => onSelect(item.id)}
+                  onLongPress={() =>
+                    presentItemActions(item, {
+                      onDelete: () => onDelete(item.id),
+                      onMoveUp: () => onMove(item.id, -1),
+                      onMoveDown: () => onMove(item.id, 1),
+                    })
+                  }
                 >
                   <Text
                     style={[
@@ -109,6 +122,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: '700',
+    paddingHorizontal: 4,
+    marginBottom: 4,
+  },
+  hint: {
+    fontSize: 12,
     paddingHorizontal: 4,
     marginBottom: 10,
   },

@@ -57,7 +57,9 @@ export function App() {
     mode === 'focus' ? 'layout-focus' : '',
     mode === 'split' ? 'layout-split' : '',
     showSidebar && sidebar.collapsed ? 'sidebar-collapsed' : '',
-    mode === 'normal' && aiPanel.collapsed ? 'ai-collapsed' : '',
+    library.workspace && mode === 'normal' && aiPanel.collapsed
+      ? 'ai-collapsed'
+      : '',
   ]
     .filter(Boolean)
     .join(' ');

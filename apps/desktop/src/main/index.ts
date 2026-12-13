@@ -1,7 +1,13 @@
 import { app, BrowserWindow, shell } from 'electron';
 import { join } from 'node:path';
+import {
+  registerAssetProtocolHandler,
+  registerAssetSchemePrivileged,
+} from './assets';
 import { initDatabase } from './db';
 import { registerDbIpc } from './ipc';
+
+registerAssetSchemePrivileged();
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -40,6 +46,7 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   await initDatabase();
   registerDbIpc();
+  registerAssetProtocolHandler();
   createWindow();
 
   app.on('activate', () => {

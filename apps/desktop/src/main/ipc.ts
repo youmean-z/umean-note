@@ -6,6 +6,7 @@ import type {
   NoteId,
   UpdateNoteInput,
 } from '@umean-note/shared';
+import { saveAssetBytes } from './assets';
 import { dbApi } from './db';
 
 export function registerDbIpc(): void {
@@ -24,4 +25,8 @@ export function registerDbIpc(): void {
     dbApi.idState.write(state);
   });
   ipcMain.handle('idState:flush', () => dbApi.idState.flush());
+
+  ipcMain.handle('assets:save', (_event, bytes: ArrayBuffer, noteId: NoteId) =>
+    saveAssetBytes(bytes, noteId),
+  );
 }

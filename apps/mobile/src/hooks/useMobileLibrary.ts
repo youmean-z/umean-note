@@ -209,19 +209,38 @@ export function useMobileLibrary() {
     if (!service) {
       return;
     }
+    const removing = items.find((item) => item.id === id) ?? null;
+    const bookIdForNote =
+      removing?.kind === 'note' ? removing.parentId : null;
     await service.remove(id);
     const list = await refresh();
-    if (activeId === id) {
-      setActiveId(null);
-      setDrawerOpen(false);
-      setOverlay(null);
-      setTab(returnTab);
-    }
     if (activeBookId === id) {
       setActiveBookId(null);
       setActiveId(null);
       setDrawerOpen(false);
       setOverlay(null);
+      return list;
+    }
+    if (activeId === id) {
+      if (bookIdForNote != null) {
+        const book = list.find((item) => item.id === bookIdForNote);
+        const ordered = sortByOrder(
+          list.filter(
+            (item) => item.kind === 'note' && item.parentId === bookIdForNote,
+          ),
+          book?.childOrder ?? [],
+        );
+        const next = ordered[0] ?? null;
+        if (next) {
+          setActiveBookId(bookIdForNote);
+          setActiveId(next.id);
+          return list;
+        }
+      }
+      setActiveId(null);
+      setDrawerOpen(false);
+      setOverlay(null);
+      setTab(returnTab);
     }
     if (activeShelfId === id) {
       setActiveShelfId(null);

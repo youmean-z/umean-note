@@ -8,7 +8,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "cn.youmean.umeannote"
+      "bundleIdentifier": "cn.youmean.umeannote",
+      "infoPlist": {
+        "NSCameraUsageDescription": "允许 umean 使用相机拍照并插入笔记",
+        "NSPhotoLibraryUsageDescription": "允许 umean 访问相册以插入图片"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -24,6 +28,13 @@
           "image": "./assets/splash-icon.png",
           "backgroundColor": "#0F766E",
           "resizeMode": "contain"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "允许 umean 访问相册以插入图片",
+          "cameraPermission": "允许 umean 使用相机拍照并插入笔记"
         }
       ]
     ]

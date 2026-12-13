@@ -1,5 +1,5 @@
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { plainTextFromContent, type Note, type NoteId } from '@umean-note/shared';
+import { firstParagraphPreview, type Note, type NoteId } from '@umean-note/shared';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { presentItemActions } from '../itemActions';
@@ -40,7 +40,7 @@ export function RandomTab({
           <Text style={[styles.empty, { color: colors.muted }]}>还没有随记</Text>
         }
         renderItem={({ item }) => {
-          const preview = plainTextFromContent(item.content).trim();
+          const preview = firstParagraphPreview(item.content);
           return (
             <Pressable
               style={[
@@ -61,7 +61,7 @@ export function RandomTab({
               <Text style={[styles.cardTitle, { color: colors.ink }]} numberOfLines={1}>
                 {item.title}
               </Text>
-              <Text style={[styles.cardBody, { color: colors.muted }]} numberOfLines={4}>
+              <Text style={[styles.cardBody, { color: colors.muted }]} numberOfLines={2}>
                 {preview || '（空白）'}
               </Text>
             </Pressable>

@@ -60,16 +60,22 @@ export function Sidebar({
   const filtered = useMemo(() => filterNotesByQuery(items, query), [items, query]);
   const emptyLabel = section === 'snippets' ? '还没有随记' : '这本书还没有笔记';
   const noMatchLabel = section === 'snippets' ? '没有匹配的随记' : '没有匹配的笔记';
-  const renameLabel = section === 'snippets' ? '随记名称' : '笔记标题';
+  /** 文章标题由正文生成，仅随记可重命名 */
+  const canRename = section === 'snippets';
   const canReorder = section === 'library' && typeof onMove === 'function';
 
   const menuItems: ContextMenuItem[] = menu
     ? [
-        {
-          id: 'rename',
-          label: '重命名',
-          onSelect: () => onRename(menu.item.id, menu.item.title, renameLabel),
-        },
+        ...(canRename
+          ? [
+              {
+                id: 'rename',
+                label: '重命名',
+                onSelect: () =>
+                  onRename(menu.item.id, menu.item.title, '随记名称'),
+              },
+            ]
+          : []),
         ...(canReorder
           ? [
               {

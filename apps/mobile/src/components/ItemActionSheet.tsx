@@ -54,7 +54,13 @@ export function ItemActionSheet() {
               <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
                 {item.title}
               </Text>
-              <ActionRow colors={colors} label="重命名" onPress={() => run(actions.onRename)} />
+              {actions.onRename ? (
+                <ActionRow
+                  colors={colors}
+                  label="重命名"
+                  onPress={() => run(actions.onRename)}
+                />
+              ) : null}
               {actions.onMoveUp ? (
                 <ActionRow colors={colors} label="上移" onPress={() => run(actions.onMoveUp)} />
               ) : null}

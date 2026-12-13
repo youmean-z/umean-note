@@ -19,6 +19,20 @@ export function plainTextFromContent(content: NoteContent | null | undefined): s
   return content.content.map(nodeText).join('\n').replace(/\s+/g, ' ').trim();
 }
 
+/** 列表预览：只取顶层第一个 paragraph 的纯文本（跳过标题等其它块）。 */
+export function firstParagraphPreview(
+  content: NoteContent | null | undefined,
+): string {
+  if (!content?.content?.length) {
+    return '';
+  }
+  const first = content.content.find((node) => node.type === 'paragraph');
+  if (!first) {
+    return '';
+  }
+  return nodeText(first).replace(/\s+/g, ' ').trim();
+}
+
 /** Case-insensitive substring match on title + body (local stand-in for SQL LIKE). */
 export function noteMatchesQuery(note: Pick<Note, 'title' | 'content'>, query: string): boolean {
   const q = query.trim().toLowerCase();

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef } from 'react';
 import {
   prepareSnippetBlocks,
   titleFromContent,
+  toAssetDisplayUrl,
   type NoteContent,
   type NoteId,
   type NoteService,
 } from '@umean-note/shared';
 import { createEditor, type EditorCore } from 'umean/web';
 import type { HeadingMode } from '../types';
+import { contentToDisplayAssets, contentToPersistedAssets } from '../lib/assetSrc';
+import { compressImageFile } from '../lib/compressImage';
 
 type UseNoteEditorOptions = {
   service: NoteService;
@@ -50,6 +53,15 @@ export function useNoteEditor({
     }
   }, []);
 
+  const saveContent = useCallback(
+    async (id: NoteId, json: NoteContent) => {
+      const persisted = contentToPersistedAssets(json);
+      await service.saveContent(id, persisted, titleFromContent(persisted));
+      await onSaved();
+    },
+    [onSaved, service],
+  );
+
   const persistCurrent = useCallback(async () => {
     const core = coreRef.current;
     const id = activeIdRef.current;
@@ -63,9 +75,8 @@ export function useNoteEditor({
     if (!current) {
       return;
     }
-    await service.saveContent(id, json, titleFromContent(json));
-    await onSaved();
-  }, [cancelPendingSave, onSaved, service]);
+    await saveContent(id, json);
+  }, [cancelPendingSave, saveContent, service]);
 
   const insertSnippet = useCallback(
     async (snippetId: NoteId) => {
@@ -132,6 +143,17 @@ export function useNoteEditor({
         headingPolicy: {
           mode: headingMode,
         },
+        upload: {
+          onImageUpload: async ({ file }) => {
+            const noteId = activeIdRef.current;
+            if (noteId == null) {
+              return null;
+            }
+            const bytes = await compressImageFile(file);
+            const relativeKey = await window.umeanNote.assets.save(bytes, noteId);
+            return { src: toAssetDisplayUrl(relativeKey), alt: file.name };
+          },
+        },
         slash: {
           extendItems: [
             {
@@ -176,12 +198,11 @@ export function useNoteEditor({
             if (!note) {
               return;
             }
-            return service.saveContent(id, json, titleFromContent(json)).then(() => {
+            return saveContent(id, json).then(() => {
               const current = coreRef.current;
               if (current && JSON.stringify(current.getJSON()) === snapshot) {
                 current.markClean();
               }
-              return onSaved();
             });
           });
         }, 400);
@@ -195,7 +216,7 @@ export function useNoteEditor({
       core.destroy();
       coreRef.current = null;
     };
-  }, [cancelPendingSave, headingMode, onSaved, ready, service, workspace]);
+  }, [cancelPendingSave, headingMode, ready, saveContent, service, workspace]);
 
   useEffect(() => {
     const core = coreRef.current;
@@ -217,7 +238,7 @@ export function useNoteEditor({
         return;
       }
       hydratingRef.current = true;
-      core.setJSON(note.content);
+      core.setJSON(contentToDisplayAssets(note.content));
       hydratingRef.current = false;
     });
 

@@ -26,6 +26,10 @@ const umeanNote = {
     write: (state: IdGeneratorState): Promise<void> => ipcRenderer.invoke('idState:write', state),
     flush: (): Promise<void> => ipcRenderer.invoke('idState:flush'),
   },
+  assets: {
+    save: (bytes: ArrayBuffer, noteId: NoteId): Promise<string> =>
+      ipcRenderer.invoke('assets:save', bytes, noteId),
+  },
 };
 
 contextBridge.exposeInMainWorld('umeanNote', umeanNote);
