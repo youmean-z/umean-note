@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { sortByOrder, type Note, type NoteId, type NoteService } from '@umean-note/shared';
+import { sortByOrder, type Note, type NoteId, type NoteService, type TagCount } from '@umean-note/shared';
 import { getMobileNoteService } from '../noteService';
 
 export type MobileTab = 'random' | 'shelf';
@@ -24,6 +24,9 @@ export function useMobileLibrary() {
   const [activeBookId, setActiveBookId] = useState<NoteId | null>(null);
   const [activeId, setActiveId] = useState<NoteId | null>(null);
   const [returnTab, setReturnTab] = useState<MobileTab>('shelf');
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [tagMatchIds, setTagMatchIds] = useState<Set<NoteId> | null>(null);
+  const [tagCounts, setTagCounts] = useState<TagCount[]>([]);
 
   const libraryRoot = useMemo(
     () => items.find((item) => item.kind === 'library') ?? null,
@@ -52,8 +55,18 @@ export function useMobileLibrary() {
 
   const bookNotes = useMemo(() => {
     const list = notes.filter((item) => item.parentId === activeBookId);
-    return sortByOrder(list, activeBook?.childOrder ?? []);
-  }, [notes, activeBookId, activeBook?.childOrder]);
+    const ordered = sortByOrder(list, activeBook?.childOrder ?? []);
+    if (!tagMatchIds) {
+      return ordered;
+    }
+    return ordered.filter((item) => tagMatchIds.has(item.id));
+  }, [notes, activeBookId, activeBook?.childOrder, tagMatchIds]);
+  const visibleSnippets = useMemo(() => {
+    if (!tagMatchIds) {
+      return snippets;
+    }
+    return snippets.filter((item) => tagMatchIds.has(item.id));
+  }, [snippets, tagMatchIds]);
 
   const headingMode: HeadingMode = activeNote?.kind === 'snippet' ? 'chunk' : 'document';
   const canUseArticleDrawer = activeNote?.kind === 'note' && activeBookId != null;
@@ -67,6 +80,49 @@ export function useMobileLibrary() {
     setItems(list);
     return list;
   }, [service]);
+
+  useEffect(() => {
+    if (!service) {
+      return;
+    }
+    let cancelled = false;
+    void service.tagCounts().then((counts) => {
+      if (!cancelled) {
+        setTagCounts(counts);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [items, service]);
+
+  useEffect(() => {
+    if (!service || !tagFilter) {
+      setTagMatchIds(null);
+      return;
+    }
+    let cancelled = false;
+    void service.listByTag(tagFilter).then((matched) => {
+      if (!cancelled) {
+        setTagMatchIds(new Set(matched.map((note) => note.id)));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tagFilter, items, service]);
+
+  const toggleTagFilter = (tag: string) => {
+    setTagFilter((current) => (current === tag ? null : tag));
+  };
+
+  const setNoteTags = async (id: NoteId, tags: string[]) => {
+    if (!service) {
+      return;
+    }
+    await service.update(id, { tags });
+    await refresh();
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -346,6 +402,11 @@ export function useMobileLibrary() {
     notes,
     bookNotes,
     snippets,
+    visibleSnippets,
+    tagFilter,
+    tagCounts,
+    toggleTagFilter,
+    setNoteTags,
     activeShelfId,
     activeBookId,
     activeId,

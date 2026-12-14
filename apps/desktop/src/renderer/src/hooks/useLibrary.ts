@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
-import { sortByOrder, type Note, type NoteId } from '@umean-note/shared';
+import { sortByOrder, type Note, type NoteId, type TagCount } from '@umean-note/shared';
 import { createNoteService } from '../lib/noteService';
 import { renameWithPrompt } from '../lib/prompt';
 import type { EditorBridge, HeadingMode, Section } from '../types';
@@ -12,6 +12,9 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
   const [activeId, setActiveId] = useState<NoteId | null>(null);
   const [ready, setReady] = useState(false);
   const [insertPickerOpen, setInsertPickerOpen] = useState(false);
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [tagMatchIds, setTagMatchIds] = useState<Set<NoteId> | null>(null);
+  const [tagCounts, setTagCounts] = useState<TagCount[]>([]);
 
   const inBook = section === 'library' && activeBookId !== null;
   const workspace = section === 'snippets' || inBook;
@@ -43,6 +46,12 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     return sortByOrder(list, activeBook?.childOrder ?? []);
   }, [notes, activeBookId, activeBook?.childOrder]);
   const sidebarItems = section === 'snippets' ? snippets : bookNotes;
+  const visibleSidebarItems = useMemo(() => {
+    if (!tagMatchIds) {
+      return sidebarItems;
+    }
+    return sidebarItems.filter((item) => tagMatchIds.has(item.id));
+  }, [sidebarItems, tagMatchIds]);
 
   const refresh = useCallback(async () => {
     const list = await service.list();
@@ -66,6 +75,47 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
       cancelled = true;
     };
   }, [refresh, service]);
+
+  useEffect(() => {
+    setTagFilter(null);
+  }, [section, activeBookId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void service.tagCounts().then((counts) => {
+      if (!cancelled) {
+        setTagCounts(counts);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [items, service]);
+
+  useEffect(() => {
+    if (!tagFilter) {
+      setTagMatchIds(null);
+      return;
+    }
+    let cancelled = false;
+    void service.listByTag(tagFilter).then((matched) => {
+      if (!cancelled) {
+        setTagMatchIds(new Set(matched.map((note) => note.id)));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tagFilter, items, service]);
+
+  const toggleTagFilter = (tag: string) => {
+    setTagFilter((current) => (current === tag ? null : tag));
+  };
+
+  const setNoteTags = async (id: NoteId, tags: string[]) => {
+    await service.update(id, { tags });
+    await refresh();
+  };
 
   const selectItem = (id: NoteId) => {
     if (id === activeId) {
@@ -269,7 +319,11 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     snippets,
     books,
     notes,
-    sidebarItems,
+    sidebarItems: visibleSidebarItems,
+    tagFilter,
+    tagCounts,
+    toggleTagFilter,
+    setNoteTags,
     activeBook,
     refresh,
     selectItem,

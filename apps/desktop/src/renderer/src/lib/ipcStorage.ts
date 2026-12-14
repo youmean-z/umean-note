@@ -8,6 +8,7 @@ import {
   type Note,
   type NoteId,
   type NoteRepository,
+  type TagCount,
   type UpdateNoteInput,
 } from '@umean-note/shared';
 
@@ -50,6 +51,18 @@ export class IpcNoteRepository implements NoteRepository {
 
   applyRemote(note: Note): Promise<void> {
     return bridge().notes.applyRemote(note);
+  }
+
+  listByTag(tag: string): Promise<Note[]> {
+    return bridge().notes.listByTag(tag);
+  }
+
+  tagCounts(): Promise<TagCount[]> {
+    return bridge().notes.tagCounts();
+  }
+
+  renameTag(from: string, to: string): Promise<number> {
+    return bridge().notes.renameTag(from, to);
   }
 }
 

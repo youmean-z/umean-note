@@ -1,4 +1,5 @@
 import { nextId } from '../id/index.js';
+import { normalizeTags, tagsAfterRename, type TagCount } from '../note/tags.js';
 import { titleFromContent, UNTITLED_NOTE_TITLE } from '../note/title.js';
 import {
   emptyDoc,
@@ -22,6 +23,42 @@ const NOTE_COLUMNS = `
 
 export class SqliteNoteRepository implements NoteRepository {
   constructor(private readonly db: SqlDriver) {}
+
+  private async transaction(work: () => Promise<void>): Promise<void> {
+    await this.db.exec('BEGIN');
+    try {
+      await work();
+      await this.db.exec('COMMIT');
+    } catch (error) {
+      try {
+        await this.db.exec('ROLLBACK');
+      } catch {
+        // The original error is the one that matters.
+      }
+      throw error;
+    }
+  }
+
+  private async replaceNoteTags(noteId: NoteId, tags: string[], deleted: boolean): Promise<void> {
+    await this.db.run(`DELETE FROM note_tags WHERE note_id = ?`, [noteId]);
+    if (deleted) {
+      return;
+    }
+    const seen = new Set<string>();
+    let pos = 0;
+    for (const tag of tags) {
+      if (!tag || seen.has(tag)) {
+        continue;
+      }
+      seen.add(tag);
+      await this.db.run(`INSERT INTO note_tags (note_id, pos, tag) VALUES (?, ?, ?)`, [
+        noteId,
+        pos,
+        tag,
+      ]);
+      pos += 1;
+    }
+  }
 
   async list(options: ListNotesOptions = {}): Promise<Note[]> {
     const sql = options.includeDeleted
@@ -54,7 +91,7 @@ export class SqliteNoteRepository implements NoteRepository {
       parentId: input.parentId ?? null,
       title: input.title?.trim() || titleFromContent(content),
       content,
-      tags: input.tags ?? [],
+      tags: normalizeTags(input.tags ?? []),
       citedIn: input.citedIn ?? [],
       childOrder: input.childOrder ?? [],
       createdAt: stamp,
@@ -65,28 +102,31 @@ export class SqliteNoteRepository implements NoteRepository {
       deletedAt: input.deletedAt ?? null,
     };
     const values = noteToRowValues(note);
-    await this.db.run(
-      `INSERT INTO notes (
-        id, kind, parent_id, title, content, tags, cited_in, child_order,
-        created_at, updated_at, version, dirty, acked_version, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        values.id,
-        values.kind,
-        values.parent_id,
-        values.title,
-        values.content,
-        values.tags,
-        values.cited_in,
-        values.child_order,
-        values.created_at,
-        values.updated_at,
-        values.version,
-        values.dirty,
-        values.acked_version,
-        values.deleted_at,
-      ],
-    );
+    await this.transaction(async () => {
+      await this.db.run(
+        `INSERT INTO notes (
+          id, kind, parent_id, title, content, tags, cited_in, child_order,
+          created_at, updated_at, version, dirty, acked_version, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          values.id,
+          values.kind,
+          values.parent_id,
+          values.title,
+          values.content,
+          values.tags,
+          values.cited_in,
+          values.child_order,
+          values.created_at,
+          values.updated_at,
+          values.version,
+          values.dirty,
+          values.acked_version,
+          values.deleted_at,
+        ],
+      );
+      await this.replaceNoteTags(note.id, note.tags, note.deletedAt != null);
+    });
     return note;
   }
 
@@ -108,7 +148,7 @@ export class SqliteNoteRepository implements NoteRepository {
           ? patch.title.trim() || UNTITLED_NOTE_TITLE
           : existing.title,
       content: patch.content ?? existing.content,
-      tags: patch.tags ?? existing.tags,
+      tags: patch.tags !== undefined ? normalizeTags(patch.tags) : existing.tags,
       citedIn: patch.citedIn ?? existing.citedIn,
       childOrder: patch.childOrder ?? existing.childOrder,
       updatedAt: nowIso(),
@@ -123,37 +163,43 @@ export class SqliteNoteRepository implements NoteRepository {
       deletedAt: patch.deletedAt !== undefined ? patch.deletedAt : existing.deletedAt,
     };
     const values = noteToRowValues(next);
-    await this.db.run(
-      `UPDATE notes SET
-        parent_id = ?, title = ?, content = ?, tags = ?, cited_in = ?, child_order = ?,
-        updated_at = ?, version = ?, dirty = ?, acked_version = ?, deleted_at = ?
-      WHERE id = ?`,
-      [
-        values.parent_id,
-        values.title,
-        values.content,
-        values.tags,
-        values.cited_in,
-        values.child_order,
-        values.updated_at,
-        values.version,
-        values.dirty,
-        values.acked_version,
-        values.deleted_at,
-        id,
-      ],
-    );
+    await this.transaction(async () => {
+      await this.db.run(
+        `UPDATE notes SET
+          parent_id = ?, title = ?, content = ?, tags = ?, cited_in = ?, child_order = ?,
+          updated_at = ?, version = ?, dirty = ?, acked_version = ?, deleted_at = ?
+        WHERE id = ?`,
+        [
+          values.parent_id,
+          values.title,
+          values.content,
+          values.tags,
+          values.cited_in,
+          values.child_order,
+          values.updated_at,
+          values.version,
+          values.dirty,
+          values.acked_version,
+          values.deleted_at,
+          id,
+        ],
+      );
+      await this.replaceNoteTags(id, next.tags, next.deletedAt != null);
+    });
     return next;
   }
 
   async remove(id: NoteId): Promise<void> {
     const stamp = nowIso();
-    await this.db.run(
-      `UPDATE notes SET
-        deleted_at = ?, updated_at = ?, version = version + 1, dirty = 1
-      WHERE id = ? AND deleted_at IS NULL`,
-      [stamp, stamp, id],
-    );
+    await this.transaction(async () => {
+      await this.db.run(
+        `UPDATE notes SET
+          deleted_at = ?, updated_at = ?, version = version + 1, dirty = 1
+        WHERE id = ? AND deleted_at IS NULL`,
+        [stamp, stamp, id],
+      );
+      await this.replaceNoteTags(id, [], true);
+    });
   }
 
   async listDirty(): Promise<Note[]> {
@@ -173,10 +219,16 @@ export class SqliteNoteRepository implements NoteRepository {
   }
 
   async applyRemote(note: Note): Promise<void> {
-    const stored: Note = { ...note, dirty: false, ackedVersion: note.version };
+    const stored: Note = {
+      ...note,
+      tags: note.tags ?? [],
+      dirty: false,
+      ackedVersion: note.version,
+    };
     const values = noteToRowValues(stored);
-    await this.db.run(
-      `INSERT INTO notes (
+    await this.transaction(async () => {
+      await this.db.run(
+        `INSERT INTO notes (
         id, kind, parent_id, title, content, tags, cited_in, child_order,
         created_at, updated_at, version, dirty, acked_version, deleted_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -210,6 +262,54 @@ export class SqliteNoteRepository implements NoteRepository {
         values.acked_version,
         values.deleted_at,
       ],
+      );
+      await this.replaceNoteTags(stored.id, stored.tags, stored.deletedAt != null);
+    });
+  }
+
+  async listByTag(tag: string): Promise<Note[]> {
+    if (!tag) {
+      return [];
+    }
+    const rows = await this.db.all<NoteRow>(
+      `SELECT ${NOTE_COLUMNS}
+       FROM notes
+       WHERE deleted_at IS NULL
+         AND id IN (SELECT note_id FROM note_tags WHERE tag = ?)
+       ORDER BY updated_at DESC, id DESC`,
+      [tag],
     );
+    return rows.map(noteFromRow);
+  }
+
+  async tagCounts(): Promise<TagCount[]> {
+    const rows = await this.db.all<{ tag: string; count: number | bigint }>(
+      `SELECT t.tag AS tag, COUNT(*) AS count
+       FROM note_tags t
+       JOIN notes n ON n.id = t.note_id
+       WHERE n.deleted_at IS NULL
+       GROUP BY t.tag
+       ORDER BY COUNT(*) DESC, t.tag ASC`,
+    );
+    return rows.map((row) => ({ tag: row.tag, count: Number(row.count) }));
+  }
+
+  async renameTag(from: string, to: string): Promise<number> {
+    const source = from.trim();
+    const target = to.trim();
+    if (!source || source === target) {
+      return 0;
+    }
+    const notes = await this.listByTag(source);
+    let changed = 0;
+    for (const note of notes) {
+      const next = tagsAfterRename(note.tags, source, target);
+      if (next.join('\0') === note.tags.join('\0')) {
+        continue;
+      }
+      await this.update(note.id, { tags: next });
+      changed += 1;
+    }
+    return changed;
   }
 }

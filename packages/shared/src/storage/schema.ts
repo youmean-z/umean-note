@@ -1,5 +1,5 @@
 /** Current schema revision stored in SQLite `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const KV_ID_STATE = 'idState';
 export const KV_SYNC_CURSOR = 'syncCursor';
@@ -57,6 +57,15 @@ CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS note_tags (
+  note_id INTEGER NOT NULL,
+  pos     INTEGER NOT NULL,
+  tag     TEXT NOT NULL,
+  PRIMARY KEY (note_id, tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);
 `;
 
 /** Assets DDL only — used by migrateToV4 on existing DBs. */

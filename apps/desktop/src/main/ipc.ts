@@ -6,6 +6,7 @@ import type {
   ListNotesOptions,
   Note,
   NoteId,
+  TagCount,
   UpdateNoteInput,
 } from '@umean-note/shared';
 import { deleteAssetFile, readAssetBytes, saveAssetBytes, writeAssetFile } from './assets';
@@ -26,6 +27,11 @@ export function registerDbIpc(): void {
     dbApi.notes.markClean(entries),
   );
   ipcMain.handle('notes:applyRemote', (_event, note: Note) => dbApi.notes.applyRemote(note));
+  ipcMain.handle('notes:listByTag', (_event, tag: string) => dbApi.notes.listByTag(tag));
+  ipcMain.handle('notes:tagCounts', (): Promise<TagCount[]> => dbApi.notes.tagCounts());
+  ipcMain.handle('notes:renameTag', (_event, from: string, to: string) =>
+    dbApi.notes.renameTag(from, to),
+  );
 
   ipcMain.handle('idState:read', () => dbApi.idState.read());
   ipcMain.handle('idState:write', (_event, state: IdGeneratorState) => {

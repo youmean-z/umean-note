@@ -9,7 +9,8 @@ export type {
 export { emptyDoc, LIBRARY_NOTE_ID } from './types/note.js';
 export type { Asset, UpsertAssetInput } from './types/asset.js';
 
-export type { NoteRepository, ListNotesOptions } from './storage/types.js';
+export type { NoteRepository, ListNotesOptions, TagCount } from './storage/types.js';
+export { normalizeTags, suggestTags, tagsAfterRename } from './note/tags.js';
 export { MemoryNoteRepository } from './storage/memory.js';
 export { SqliteNoteRepository } from './storage/sqlite.js';
 export { SqliteAssetRepository } from './storage/assetSqlite.js';

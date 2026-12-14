@@ -150,6 +150,7 @@ export async function applyDeviceRemap(
       const oldId = Number(oldIdText);
       await db.run(`UPDATE notes SET id = ? WHERE id = ?`, [-oldId, oldId]);
       await db.run(`UPDATE assets SET note_id = ? WHERE note_id = ?`, [-oldId, oldId]);
+      await db.run(`UPDATE note_tags SET note_id = ? WHERE note_id = ?`, [-oldId, oldId]);
     }
     for (const note of result.notes) {
       const original = notes.find((item) => (idMap[item.id] ?? item.id) === note.id);
@@ -167,6 +168,10 @@ export async function applyDeviceRemap(
         asset.noteId,
         asset.storageKey,
       ]);
+    }
+    for (const oldIdText of Object.keys(idMap)) {
+      const oldId = Number(oldIdText);
+      await db.run(`UPDATE note_tags SET note_id = ? WHERE note_id = ?`, [idMap[oldId], -oldId]);
     }
     await db.exec('COMMIT');
   } catch (error) {

@@ -22,8 +22,10 @@ import {
   type NoteContent,
   type NoteId,
   type NoteService,
+  type TagCount,
 } from '@umean-note/shared';
 import { ArticleDrawer } from '../components/ArticleDrawer';
+import { TagField } from '../components/TagField';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { useMobileEditor } from '../hooks/useMobileEditor';
@@ -45,6 +47,11 @@ type EditorScreenProps = {
   service: NoteService | null;
   activeId: NoteId | null;
   title: string;
+  tags: string[];
+  tagCounts: TagCount[];
+  tagFilter: string | null;
+  onToggleTag: (tag: string) => void;
+  onChangeTags: (tags: string[]) => void;
   headingMode: 'document' | 'chunk';
   snippets: Note[];
   canInsertSnippet: boolean;
@@ -88,6 +95,11 @@ function EditorScreenSession({
   service,
   activeId,
   title,
+  tags,
+  tagCounts,
+  tagFilter,
+  onToggleTag,
+  onChangeTags,
   headingMode,
   snippets,
   canInsertSnippet,
@@ -280,6 +292,14 @@ function EditorScreenSession({
         rightLabel={showArticleDrawer ? '文章' : undefined}
         onRightPress={showArticleDrawer ? onOpenDrawer : undefined}
       />
+      {activeId != null ? (
+        <TagField
+          tags={tags}
+          counts={tagCounts}
+          readOnly={readOnly}
+          onChange={onChangeTags}
+        />
+      ) : null}
       <View style={styles.editorColumn}>
         <View style={[styles.editor, { backgroundColor: colors.paper }]}>
           <RichText editor={editor} />
@@ -306,6 +326,8 @@ function EditorScreenSession({
           bookTitle={bookTitle}
           notes={bookNotes}
           activeId={activeId}
+          tagFilter={tagFilter}
+          onToggleTag={onToggleTag}
           onClose={onCloseDrawer}
           onSelect={(id) => void handleSelectArticle(id)}
           onCreate={() => void handleCreateArticle()}

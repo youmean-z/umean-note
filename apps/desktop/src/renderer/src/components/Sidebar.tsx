@@ -11,6 +11,8 @@ type SidebarProps = {
   allItems: Note[];
   activeId: NoteId | null;
   bookTitle: string | null;
+  tagFilter: string | null;
+  onToggleTag: (tag: string) => void;
   onCreate: () => void;
   onSelect: (id: NoteId) => void;
   onRemove: (id: NoteId) => void;
@@ -24,6 +26,40 @@ type MenuState = {
   y: number;
   item: Note;
 };
+
+function TagChips({
+  tags,
+  selected,
+  collapsed,
+  onToggle,
+}: {
+  tags: string[];
+  selected: string | null;
+  collapsed: boolean;
+  onToggle: (tag: string) => void;
+}) {
+  if (tags.length === 0) {
+    return null;
+  }
+  return (
+    <span className="note-tags">
+      {tags.map((tag) => (
+        <button
+          key={tag}
+          type="button"
+          className={selected === tag ? 'note-tag is-on' : 'note-tag'}
+          tabIndex={collapsed ? -1 : 0}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggle(tag);
+          }}
+        >
+          {tag}
+        </button>
+      ))}
+    </span>
+  );
+}
 
 function removeCopy(item: Note): { title: string; message: string } {
   if (item.kind === 'snippet') {
@@ -45,6 +81,8 @@ export function Sidebar({
   allItems,
   activeId,
   bookTitle,
+  tagFilter,
+  onToggleTag,
   onCreate,
   onSelect,
   onRemove,
@@ -56,7 +94,11 @@ export function Sidebar({
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [pending, setPending] = useState<Note | null>(null);
   const filtered = useMemo(() => filterNotesByQuery(items, query), [items, query]);
-  const emptyLabel = section === 'snippets' ? '还没有随记' : '这本书还没有笔记';
+  const emptyLabel = tagFilter
+    ? '没有这个标签的笔记'
+    : section === 'snippets'
+      ? '还没有随记'
+      : '这本书还没有笔记';
   const noMatchLabel = section === 'snippets' ? '没有匹配的随记' : '没有匹配的笔记';
   const canReorder = section === 'library' && typeof onMove === 'function';
 
@@ -122,6 +164,16 @@ export function Sidebar({
           tabIndex={collapsed ? -1 : 0}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {tagFilter ? (
+          <button
+            type="button"
+            className="tag-filter"
+            tabIndex={collapsed ? -1 : 0}
+            onClick={() => onToggleTag(tagFilter)}
+          >
+            标签：{tagFilter} ×
+          </button>
+        ) : null}
       </div>
       <ul className="note-list">
         {items.length === 0 ? <li className="list-empty">{emptyLabel}</li> : null}
@@ -180,10 +232,9 @@ export function Sidebar({
                     )}
                   </span>
                 ) : (
-                  <span className="note-meta">
-                    {new Date(item.updatedAt).toLocaleString()}
-                  </span>
+                  <span className="note-meta">{new Date(item.updatedAt).toLocaleString()}</span>
                 )}
+                <TagChips tags={item.tags} selected={tagFilter} collapsed={collapsed} onToggle={onToggleTag} />
               </div>
             </li>
           );

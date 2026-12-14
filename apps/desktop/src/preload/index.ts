@@ -6,6 +6,7 @@ import type {
   ListNotesOptions,
   Note,
   NoteId,
+  TagCount,
   UpdateNoteInput,
 } from '@umean-note/shared';
 
@@ -24,6 +25,10 @@ const umeanNote = {
     markClean: (entries: Array<{ id: NoteId; version: number }>): Promise<void> =>
       ipcRenderer.invoke('notes:markClean', entries),
     applyRemote: (note: Note): Promise<void> => ipcRenderer.invoke('notes:applyRemote', note),
+    listByTag: (tag: string): Promise<Note[]> => ipcRenderer.invoke('notes:listByTag', tag),
+    tagCounts: (): Promise<TagCount[]> => ipcRenderer.invoke('notes:tagCounts'),
+    renameTag: (from: string, to: string): Promise<number> =>
+      ipcRenderer.invoke('notes:renameTag', from, to),
   },
   idState: {
     read: (): Promise<IdGeneratorState> => ipcRenderer.invoke('idState:read'),

@@ -163,6 +163,8 @@ export function App() {
             allItems={library.items}
             activeId={library.activeId}
             bookTitle={library.activeBook?.title ?? null}
+            tagFilter={library.tagFilter}
+            onToggleTag={library.toggleTagFilter}
             onCreate={() =>
               void (library.section === 'snippets' ? library.onCreateSnippet() : library.onCreateNote())
             }
@@ -183,10 +185,19 @@ export function App() {
             <EditorPane
               section={library.section}
               activeId={library.activeId}
+              tags={library.items.find((item) => item.id === library.activeId)?.tags ?? []}
+              tagCounts={library.tagCounts}
+              readOnly={readOnly}
               sidebarCollapsed={mode === 'normal' && sidebar.collapsed}
               sidebarShortcut={sidebar.shortcut}
               hostRef={editor.hostRef}
               onShowSidebar={sidebar.toggle}
+              onChangeTags={(tags) => {
+                if (library.activeId == null) {
+                  return;
+                }
+                void library.setNoteTags(library.activeId, tags).then(() => syncKick.current());
+              }}
             />
           ) : (
             <Bookshelf

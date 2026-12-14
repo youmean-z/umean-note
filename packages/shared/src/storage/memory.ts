@@ -1,4 +1,5 @@
 import { nextId } from '../id/index.js';
+import { normalizeTags, tagsAfterRename, type TagCount } from '../note/tags.js';
 import { titleFromContent, UNTITLED_NOTE_TITLE } from '../note/title.js';
 import {
   emptyDoc,
@@ -62,7 +63,7 @@ export class MemoryNoteRepository implements NoteRepository {
       parentId: input.parentId ?? null,
       title: input.title?.trim() || titleFromContent(content),
       content,
-      tags: input.tags ?? [],
+      tags: normalizeTags(input.tags ?? []),
       citedIn: input.citedIn ?? [],
       childOrder: input.childOrder ?? [],
       createdAt: stamp,
@@ -90,7 +91,7 @@ export class MemoryNoteRepository implements NoteRepository {
           ? patch.title.trim() || UNTITLED_NOTE_TITLE
           : existing.title,
       content: patch.content ?? existing.content,
-      tags: patch.tags ?? existing.tags,
+      tags: patch.tags !== undefined ? normalizeTags(patch.tags) : existing.tags,
       citedIn: patch.citedIn ?? existing.citedIn,
       childOrder: patch.childOrder ?? existing.childOrder,
       updatedAt: nowIso(),
@@ -139,6 +140,54 @@ export class MemoryNoteRepository implements NoteRepository {
   }
 
   async applyRemote(note: Note): Promise<void> {
-    this.notes.set(note.id, { ...note, dirty: false, ackedVersion: note.version });
+    this.notes.set(note.id, {
+      ...note,
+      tags: note.tags ?? [],
+      dirty: false,
+      ackedVersion: note.version,
+    });
+  }
+
+  async listByTag(tag: string): Promise<Note[]> {
+    if (!tag) {
+      return [];
+    }
+    return [...this.notes.values()]
+      .filter((item) => item.deletedAt == null && item.tags.includes(tag))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id);
+  }
+
+  async tagCounts(): Promise<TagCount[]> {
+    const counts = new Map<string, number>();
+    for (const note of this.notes.values()) {
+      if (note.deletedAt) {
+        continue;
+      }
+      for (const tag of note.tags) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }
+
+  async renameTag(from: string, to: string): Promise<number> {
+    const source = from.trim();
+    const target = to.trim();
+    if (!source || source === target) {
+      return 0;
+    }
+    const notes = await this.listByTag(source);
+    let changed = 0;
+    for (const note of notes) {
+      const next = tagsAfterRename(note.tags, source, target);
+      if (next.join('\0') === note.tags.join('\0')) {
+        continue;
+      }
+      await this.update(note.id, { tags: next });
+      changed += 1;
+    }
+    return changed;
   }
 }

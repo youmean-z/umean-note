@@ -8,6 +8,7 @@ import {
   type NoteKind,
   type UpdateNoteInput,
 } from '../types/note.js';
+import type { TagCount } from './tags.js';
 import type { NoteRepository } from '../storage/types.js';
 import { titleFromContent } from './title.js';
 import { appendSnippetContent } from './insert.js';
@@ -82,6 +83,18 @@ export class NoteService {
 
   update(id: NoteId, patch: UpdateNoteInput): Promise<Note> {
     return this.repo.update(id, patch);
+  }
+
+  listByTag(tag: string): Promise<Note[]> {
+    return this.repo.listByTag(tag);
+  }
+
+  tagCounts(): Promise<TagCount[]> {
+    return this.repo.tagCounts();
+  }
+
+  renameTag(from: string, to: string): Promise<number> {
+    return this.repo.renameTag(from, to);
   }
 
   saveContent(id: NoteId, content: NoteContent, title?: string): Promise<Note> {

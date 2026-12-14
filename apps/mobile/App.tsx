@@ -134,6 +134,16 @@ function AppShell() {
           service={library.service}
           activeId={library.activeId}
           title={library.activeNote?.title ?? '未命名'}
+          tags={library.activeNote?.tags ?? []}
+          tagCounts={library.tagCounts}
+          tagFilter={library.tagFilter}
+          onToggleTag={library.toggleTagFilter}
+          onChangeTags={(tags) => {
+            if (library.activeId == null) {
+              return;
+            }
+            void library.setNoteTags(library.activeId, tags).then(() => syncKick.current());
+          }}
           headingMode={library.headingMode}
           snippets={library.snippets}
           canInsertSnippet={library.activeNote?.kind === 'note'}
@@ -164,7 +174,9 @@ function AppShell() {
           <View style={styles.body}>
             {library.tab === 'random' ? (
               <RandomTab
-                snippets={library.snippets}
+                snippets={library.visibleSnippets}
+                tagFilter={library.tagFilter}
+                onToggleTag={library.toggleTagFilter}
                 onOpen={library.openSnippet}
                 onCreate={() => {
                   void library.createSnippet().then((snippet) => {

@@ -82,6 +82,9 @@ export const dbApi = {
     listDirty: () => requireNotes().listDirty(),
     markClean: (entries: Array<{ id: NoteId; version: number }>) => requireNotes().markClean(entries),
     applyRemote: (note: Note) => requireNotes().applyRemote(note),
+    listByTag: (tag: string) => requireNotes().listByTag(tag),
+    tagCounts: () => requireNotes().tagCounts(),
+    renameTag: (from: string, to: string) => requireNotes().renameTag(from, to),
   },
   assets: {
     upsert: (input: UpsertAssetInput) => requireAssets().upsert(input),

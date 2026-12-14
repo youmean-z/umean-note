@@ -7,6 +7,7 @@ import type {
   ListNotesOptions,
   Note,
   NoteId,
+  TagCount,
   UpdateNoteInput,
 } from '@umean-note/shared';
 
@@ -21,6 +22,9 @@ export interface UmeanNoteBridge {
     listDirty(): Promise<Note[]>;
     markClean(entries: Array<{ id: NoteId; version: number }>): Promise<void>;
     applyRemote(note: Note): Promise<void>;
+    listByTag(tag: string): Promise<Note[]>;
+    tagCounts(): Promise<TagCount[]>;
+    renameTag(from: string, to: string): Promise<number>;
   };
   idState: {
     read(): Promise<IdGeneratorState>;

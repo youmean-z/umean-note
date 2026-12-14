@@ -1,4 +1,5 @@
 import { collectImageSrcs, parseAssetSrc } from '../asset/index.js';
+import { normalizeTags } from '../note/tags.js';
 import { LIBRARY_NOTE_ID, type NoteContent } from '../types/note.js';
 import { ASSETS_TABLE_SQL, SCHEMA_SQL, SCHEMA_VERSION, KV_SHELF_ORDER } from './schema.js';
 import type { SqlDriver } from './sql.js';
@@ -179,6 +180,40 @@ async function addColumnIfMissing(
   await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
 
+async function migrateToV6(db: SqlDriver): Promise<void> {
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS note_tags (
+      note_id INTEGER NOT NULL,
+      pos     INTEGER NOT NULL,
+      tag     TEXT NOT NULL,
+      PRIMARY KEY (note_id, tag)
+    );
+    CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag);
+  `);
+  const rows = await db.all<{ id: number; tags: string }>(
+    `SELECT id, tags FROM notes WHERE deleted_at IS NULL`,
+  );
+  for (const row of rows) {
+    let parsed: unknown = [];
+    try {
+      parsed = JSON.parse(row.tags);
+    } catch {
+      parsed = [];
+    }
+    if (!Array.isArray(parsed)) {
+      continue;
+    }
+    const tags = normalizeTags(parsed.filter((item): item is string => typeof item === 'string'));
+    for (let pos = 0; pos < tags.length; pos += 1) {
+      await db.run(`INSERT OR IGNORE INTO note_tags (note_id, pos, tag) VALUES (?, ?, ?)`, [
+        row.id,
+        pos,
+        tags[pos],
+      ]);
+    }
+  }
+}
+
 async function migrateToV5(db: SqlDriver): Promise<void> {
   await addColumnIfMissing(db, 'notes', 'acked_version', 'INTEGER NOT NULL DEFAULT 0');
   const assetTable = await db.get<{ name: string }>(
@@ -217,6 +252,10 @@ export async function migrateDatabase(db: SqlDriver): Promise<void> {
   if (current === 4) {
     await migrateToV5(db);
     current = 5;
+  }
+  if (current === 5) {
+    await migrateToV6(db);
+    current = 6;
   }
 
   await db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);

@@ -9,6 +9,8 @@ type ArticleDrawerProps = {
   bookTitle: string;
   notes: Note[];
   activeId: NoteId | null;
+  tagFilter: string | null;
+  onToggleTag: (tag: string) => void;
   onClose: () => void;
   onSelect: (id: NoteId) => void;
   onCreate: () => void;
@@ -21,6 +23,8 @@ export function ArticleDrawer({
   bookTitle,
   notes,
   activeId,
+  tagFilter,
+  onToggleTag,
   onClose,
   onSelect,
   onCreate,
@@ -49,6 +53,11 @@ export function ArticleDrawer({
             {bookTitle || '文章'}
           </Text>
           <Text style={[styles.hint, { color: colors.muted }]}>长按文章可排序或删除</Text>
+          {tagFilter ? (
+            <Pressable onPress={() => onToggleTag(tagFilter)} style={styles.filter}>
+              <Text style={[styles.filterText, { color: colors.muted }]}>标签：{tagFilter} ×</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             style={[styles.createBtn, { backgroundColor: colors.accent }]}
             onPress={onCreate}
@@ -59,25 +68,29 @@ export function ArticleDrawer({
             data={notes}
             keyExtractor={(item) => String(item.id)}
             ListEmptyComponent={
-              <Text style={[styles.empty, { color: colors.muted }]}>还没有文章</Text>
+              <Text style={[styles.empty, { color: colors.muted }]}>
+                {tagFilter ? '没有这个标签的笔记' : '还没有文章'}
+              </Text>
             }
             renderItem={({ item }) => {
               const active = item.id === activeId;
               return (
-                <Pressable
+                <View
                   style={[
                     styles.item,
                     active ? { backgroundColor: colors.accentSoft } : null,
                   ]}
-                  onPress={() => onSelect(item.id)}
-                  onLongPress={() =>
-                    presentItemActions(item, {
-                      onDelete: () => onDelete(item.id),
-                      onMoveUp: () => onMove(item.id, -1),
-                      onMoveDown: () => onMove(item.id, 1),
-                    })
-                  }
                 >
+                  <Pressable
+                    onPress={() => onSelect(item.id)}
+                    onLongPress={() =>
+                      presentItemActions(item, {
+                        onDelete: () => onDelete(item.id),
+                        onMoveUp: () => onMove(item.id, -1),
+                        onMoveDown: () => onMove(item.id, 1),
+                      })
+                    }
+                  >
                   <Text
                     style={[
                       styles.itemText,
@@ -90,7 +103,37 @@ export function ArticleDrawer({
                   >
                     {item.title}
                   </Text>
-                </Pressable>
+                  </Pressable>
+                  {item.tags.length > 0 ? (
+                    <View style={styles.tagRow}>
+                      {item.tags.map((tag) => {
+                        const selected = tagFilter === tag;
+                        return (
+                          <Pressable
+                            key={tag}
+                            onPress={() => onToggleTag(tag)}
+                            style={[
+                              styles.tagChip,
+                              {
+                                backgroundColor: selected ? colors.accent : colors.paper,
+                                borderColor: selected ? colors.accent : colors.line,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.tagText,
+                                { color: selected ? '#fff' : colors.muted },
+                              ]}
+                            >
+                              {tag}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
               );
             }}
           />
@@ -153,5 +196,29 @@ const styles = StyleSheet.create({
   },
   itemText: {
     fontSize: 15,
+  },
+  tagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  tagChip: {
+    height: 20,
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+  },
+  tagText: {
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  filter: {
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  },
+  filterText: {
+    fontSize: 12,
   },
 });
