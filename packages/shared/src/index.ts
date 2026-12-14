@@ -109,6 +109,19 @@ export {
   type SyncStore,
 } from './sync/engine.js';
 export { startSilentSync, type SilentSyncOptions } from './sync/schedule.js';
+export {
+  listBookPosts,
+  listCategories,
+  noteEditedSincePublish,
+  publishErrorMessage,
+  publishNote,
+  removeAfterUnpublish,
+  unpublishNote,
+  PublishRequestError,
+  type BlogCategory,
+  type BookPostStatus,
+  type PublishNoteOptions,
+} from './sync/publish.js';
 
 export {
   ASSET_JPEG_QUALITY,

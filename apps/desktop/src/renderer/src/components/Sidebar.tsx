@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react';
-import { filterNotesByQuery, type Note, type NoteId } from '@umean-note/shared';
+import {
+  filterNotesByQuery,
+  noteEditedSincePublish,
+  type BookPostStatus,
+  type Note,
+  type NoteId,
+} from '@umean-note/shared';
 import type { Section } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -19,6 +25,11 @@ type SidebarProps = {
   onMove?: (id: NoteId, delta: -1 | 1) => void;
   onOpenCited: (noteId: NoteId) => void;
   onBack?: () => void;
+  /** Null until this book's publish status has loaded. */
+  bookPosts?: BookPostStatus[] | null;
+  onPublish?: (id: NoteId) => void;
+  onRepublish?: (id: NoteId) => void;
+  onUnpublish?: (id: NoteId) => void;
 };
 
 type MenuState = {
@@ -61,11 +72,28 @@ function TagChips({
   );
 }
 
-function removeCopy(item: Note): { title: string; message: string } {
+function publishLabel(item: Note, posts: BookPostStatus[] | null): string | null {
+  if (item.kind !== 'note' || posts == null) {
+    return null;
+  }
+  const snapshot = posts.find((post) => post.noteId === item.id);
+  if (!snapshot) {
+    return null;
+  }
+  return noteEditedSincePublish(item.updatedAt, snapshot.updatedAt) ? '已发布 · 有修改' : '已发布';
+}
+
+function removeCopy(item: Note, published: boolean): { title: string; message: string } {
   if (item.kind === 'snippet') {
     return {
       title: '删除随记？',
       message: `确定删除「${item.title}」？已写入文章的内容不会被撤回。`,
+    };
+  }
+  if (published) {
+    return {
+      title: '删除笔记？',
+      message: `确定删除「${item.title}」？公开文章会同时从站点撤回。`,
     };
   }
   return {
@@ -89,6 +117,10 @@ export function Sidebar({
   onMove,
   onOpenCited,
   onBack,
+  bookPosts = null,
+  onPublish,
+  onRepublish,
+  onUnpublish,
 }: SidebarProps) {
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<MenuState | null>(null);
@@ -101,6 +133,31 @@ export function Sidebar({
       : '这本书还没有笔记';
   const noMatchLabel = section === 'snippets' ? '没有匹配的随记' : '没有匹配的笔记';
   const canReorder = section === 'library' && typeof onMove === 'function';
+  const snapshot = menu && menu.item.kind === 'note' && bookPosts
+    ? bookPosts.find((post) => post.noteId === menu.item.id)
+    : undefined;
+  const publishItems: ContextMenuItem[] = !menu || menu.item.kind !== 'note' || bookPosts == null
+    ? []
+    : snapshot
+      ? [
+          ...(noteEditedSincePublish(menu.item.updatedAt, snapshot.updatedAt)
+            ? [{
+                id: 'republish',
+                label: '更新发布',
+                onSelect: () => onRepublish?.(menu.item.id),
+              }]
+            : []),
+          {
+            id: 'unpublish',
+            label: '撤回发布',
+            onSelect: () => onUnpublish?.(menu.item.id),
+          },
+        ]
+      : [{
+          id: 'publish',
+          label: '发布',
+          onSelect: () => onPublish?.(menu.item.id),
+        }];
 
   const menuItems: ContextMenuItem[] = menu
     ? [
@@ -118,6 +175,7 @@ export function Sidebar({
               },
             ]
           : []),
+        ...publishItems,
         {
           id: 'delete',
           label: '删除',
@@ -182,6 +240,7 @@ export function Sidebar({
         ) : null}
         {filtered.map((item) => {
           const active = item.id === activeId;
+          const published = publishLabel(item, bookPosts);
           return (
             <li key={item.id}>
               <div
@@ -232,7 +291,10 @@ export function Sidebar({
                     )}
                   </span>
                 ) : (
-                  <span className="note-meta">{new Date(item.updatedAt).toLocaleString()}</span>
+                  <span className="note-meta">
+                    {new Date(item.updatedAt).toLocaleString()}
+                    {published ? <span className="note-publish"> · {published}</span> : null}
+                  </span>
                 )}
                 <TagChips tags={item.tags} selected={tagFilter} collapsed={collapsed} onToggle={onToggleTag} />
               </div>
@@ -252,8 +314,8 @@ export function Sidebar({
 
       {pending ? (
         <ConfirmDialog
-          title={removeCopy(pending).title}
-          message={removeCopy(pending).message}
+          title={removeCopy(pending, bookPosts?.some((post) => post.noteId === pending.id) ?? false).title}
+          message={removeCopy(pending, bookPosts?.some((post) => post.noteId === pending.id) ?? false).message}
           onCancel={() => setPending(null)}
           onConfirm={() => {
             const id = pending.id;

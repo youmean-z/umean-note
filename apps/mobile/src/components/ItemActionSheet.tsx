@@ -70,6 +70,15 @@ export function ItemActionSheet() {
               {actions.onMoveDown ? (
                 <ActionRow colors={colors} label="下移" onPress={() => run(actions.onMoveDown)} />
               ) : null}
+              {actions.onPublish ? (
+                <ActionRow colors={colors} label="发布" onPress={() => run(actions.onPublish)} />
+              ) : null}
+              {actions.onRepublish ? (
+                <ActionRow colors={colors} label="更新发布" onPress={() => run(actions.onRepublish)} />
+              ) : null}
+              {actions.onUnpublish ? (
+                <ActionRow colors={colors} label="撤回发布" onPress={() => run(actions.onUnpublish)} />
+              ) : null}
               <ActionRow
                 colors={colors}
                 label="删除"
@@ -84,7 +93,7 @@ export function ItemActionSheet() {
             <>
               <Text style={[styles.title, { color: colors.ink }]}>删除「{item.title}」？</Text>
               <Text style={[styles.subtitle, { color: colors.muted }]}>
-                删除后本地列表将不再显示。
+                {actions.deleteDetail ?? '删除后本地列表将不再显示。'}
               </Text>
               <ActionRow
                 colors={colors}

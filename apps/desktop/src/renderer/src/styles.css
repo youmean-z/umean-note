@@ -634,6 +634,10 @@ body {
   white-space: nowrap;
 }
 
+.note-publish {
+  color: var(--accent);
+}
+
 .note-meta {
   font-size: 11px;
   line-height: 1.45;
@@ -963,6 +967,20 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.category-option {
+  width: 100%;
+  text-align: left;
 }
 
 .context-menu {

@@ -6,6 +6,11 @@ export type ItemActions = {
   onDelete: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  onPublish?: () => void;
+  onRepublish?: () => void;
+  onUnpublish?: () => void;
+  /** Replaces the default delete explanation when this note is published. */
+  deleteDetail?: string;
 };
 
 export type ItemActionSheetState = {

@@ -1,6 +1,6 @@
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Note, NoteId } from '@umean-note/shared';
+import { noteEditedSincePublish, type BookPostStatus, type Note, type NoteId } from '@umean-note/shared';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { presentItemActions } from '../itemActions';
 
@@ -16,7 +16,22 @@ type ArticleDrawerProps = {
   onCreate: () => void;
   onDelete: (id: NoteId) => void;
   onMove: (id: NoteId, delta: -1 | 1) => void;
+  bookPosts?: BookPostStatus[] | null;
+  onPublish?: (id: NoteId) => void;
+  onRepublish?: (id: NoteId) => void;
+  onUnpublish?: (id: NoteId) => void;
 };
+
+function publishLabel(item: Note, posts: BookPostStatus[] | null): string | null {
+  if (posts == null) {
+    return null;
+  }
+  const snapshot = posts.find((post) => post.noteId === item.id);
+  if (!snapshot) {
+    return null;
+  }
+  return noteEditedSincePublish(item.updatedAt, snapshot.updatedAt) ? '已发布 · 有修改' : '已发布';
+}
 
 export function ArticleDrawer({
   visible,
@@ -30,6 +45,10 @@ export function ArticleDrawer({
   onCreate,
   onDelete,
   onMove,
+  bookPosts = null,
+  onPublish,
+  onRepublish,
+  onUnpublish,
 }: ArticleDrawerProps) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppSettings();
@@ -74,23 +93,31 @@ export function ArticleDrawer({
             }
             renderItem={({ item }) => {
               const active = item.id === activeId;
+              const publishedLabel = publishLabel(item, bookPosts);
               return (
-                <View
+                <Pressable
                   style={[
                     styles.item,
                     active ? { backgroundColor: colors.accentSoft } : null,
                   ]}
+                  onPress={() => onSelect(item.id)}
+                  onLongPress={() => {
+                    const snapshot = bookPosts?.find((post) => post.noteId === item.id);
+                    const published = bookPosts != null && snapshot != null;
+                    const edited = snapshot
+                      ? noteEditedSincePublish(item.updatedAt, snapshot.updatedAt)
+                      : false;
+                    presentItemActions(item, {
+                      onDelete: () => onDelete(item.id),
+                      onMoveUp: () => onMove(item.id, -1),
+                      onMoveDown: () => onMove(item.id, 1),
+                      deleteDetail: published ? '公开文章会同时从站点撤回。' : undefined,
+                      onPublish: bookPosts != null && !snapshot ? () => onPublish?.(item.id) : undefined,
+                      onRepublish: published && edited ? () => onRepublish?.(item.id) : undefined,
+                      onUnpublish: published ? () => onUnpublish?.(item.id) : undefined,
+                    });
+                  }}
                 >
-                  <Pressable
-                    onPress={() => onSelect(item.id)}
-                    onLongPress={() =>
-                      presentItemActions(item, {
-                        onDelete: () => onDelete(item.id),
-                        onMoveUp: () => onMove(item.id, -1),
-                        onMoveDown: () => onMove(item.id, 1),
-                      })
-                    }
-                  >
                   <Text
                     style={[
                       styles.itemText,
@@ -103,9 +130,13 @@ export function ArticleDrawer({
                   >
                     {item.title}
                   </Text>
-                  </Pressable>
-                  {item.tags.length > 0 ? (
+                  {publishedLabel || item.tags.length > 0 ? (
                     <View style={styles.tagRow}>
+                      {publishedLabel ? (
+                        <Text style={[styles.publishState, { color: colors.accent }]}>
+                          {publishedLabel}
+                        </Text>
+                      ) : null}
                       {item.tags.map((tag) => {
                         const selected = tagFilter === tag;
                         return (
@@ -133,7 +164,7 @@ export function ArticleDrawer({
                       })}
                     </View>
                   ) : null}
-                </View>
+                </Pressable>
               );
             }}
           />
@@ -197,9 +228,14 @@ const styles = StyleSheet.create({
   itemText: {
     fontSize: 15,
   },
+  publishState: {
+    fontSize: 12,
+    lineHeight: 20,
+  },
   tagRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 6,
     marginTop: 8,
   },

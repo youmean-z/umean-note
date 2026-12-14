@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import 'umean/styles/rich.css';
+import { CategoryDialog, NoticeDialog } from './components/CategoryDialog';
 import { ActivityBar } from './components/ActivityBar';
 import { AiPanel } from './components/AiPanel';
 import { Bookshelf } from './components/Bookshelf';
@@ -17,8 +18,17 @@ import { useNoteEditor } from './hooks/useNoteEditor';
 import { useSidebarCollapsed } from './hooks/useSidebarCollapsed';
 import {
   codeBlockLanguagesForEditor,
+  listBookPosts,
+  publishErrorMessage,
+  publishNote,
+  PublishRequestError,
+  removeAfterUnpublish,
   startSilentSync,
+  unpublishNote,
+  type BlogCategory,
+  type BookPostStatus,
   type CodeHighlightSettings,
+  type NoteId,
 } from '@umean-note/shared';
 import { createDesktopSyncStore } from './lib/desktopSyncStore';
 import { readCodeHighlightSettings } from './lib/codeHighlightSettings';
@@ -46,6 +56,125 @@ export function App() {
   const syncKick = useRef<() => void>(() => undefined);
   const libraryRef = useRef(library);
   libraryRef.current = library;
+  const [bookPosts, setBookPosts] = useState<BookPostStatus[] | null>(null);
+  const statusBookId = useRef<NoteId | null>(null);
+  const [bookPostsToken, setBookPostsToken] = useState(0);
+  const [categories, setCategories] = useState<BlogCategory[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const categoryWait = useRef<{ resolve: (id: number | null) => void } | null>(null);
+
+  const chooseCategory = (list: BlogCategory[]) =>
+    new Promise<number | null>((resolve) => {
+      categoryWait.current = { resolve };
+      setCategories(list);
+    });
+
+  const finishCategory = (id: number | null) => {
+    categoryWait.current?.resolve(id);
+    categoryWait.current = null;
+    setCategories(null);
+  };
+
+  useEffect(() => {
+    const bookId = library.section === 'library' ? library.activeBookId : null;
+    if (bookId == null) {
+      statusBookId.current = null;
+      setBookPosts(null);
+      return;
+    }
+    const settings = readSyncSettings();
+    const origin = settings.serverUrl.trim().replace(/\/+$/, '');
+    const apiKey = settings.apiKey.trim();
+    if (!origin || !apiKey) {
+      statusBookId.current = null;
+      setBookPosts(null);
+      return;
+    }
+    if (statusBookId.current !== bookId) {
+      statusBookId.current = bookId;
+      setBookPosts(null);
+    }
+    let cancelled = false;
+    void listBookPosts(origin, apiKey, bookId).then(
+      (posts) => {
+        if (!cancelled) {
+          setBookPosts(posts);
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setBookPosts(null);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [library.section, library.activeBookId, bookPostsToken]);
+
+  const publishActions = (noteId: NoteId) => {
+    const store = createDesktopSyncStore();
+    if (!store) {
+      setNotice(publishErrorMessage('unconfigured'));
+      return null;
+    }
+    return {
+      store,
+      getSettings: () => readSyncSettings(),
+      persistCurrent: () => editorBridge.current.persistCurrent(),
+      noteId,
+    };
+  };
+
+  const onPublish = (noteId: NoteId) => {
+    const base = publishActions(noteId);
+    if (!base) {
+      return;
+    }
+    void publishNote({ ...base, chooseCategory })
+      .then((result) => {
+        if (result) {
+          setBookPostsToken((token) => token + 1);
+          setNotice('已发布');
+        }
+      })
+      .catch((error: unknown) => {
+        const code = error instanceof PublishRequestError ? error.code : 'sync_failed';
+        setNotice(publishErrorMessage(code));
+      });
+  };
+
+  const onUnpublish = (noteId: NoteId) => {
+    const base = publishActions(noteId);
+    if (!base) {
+      return;
+    }
+    void unpublishNote(base)
+      .then(() => {
+        setBookPostsToken((token) => token + 1);
+        setNotice('已撤回');
+      })
+      .catch(() => setNotice('撤回失败，站点上的文章还在'));
+  };
+
+  const onRemove = (id: NoteId) => {
+    const published = bookPosts?.some((post) => post.noteId === id) ?? false;
+    if (!published) {
+      void library.onRemove(id);
+      return;
+    }
+    const base = publishActions(id);
+    if (!base) {
+      setNotice('撤回失败，站点上的文章还在');
+      return;
+    }
+    void removeAfterUnpublish({
+      ...base,
+      removeLocal: () => library.onRemove(id),
+    })
+      .then(() => setBookPostsToken((token) => token + 1))
+      .catch(() => setNotice('撤回失败，站点上的文章还在'));
+  };
 
   const codeBlockLanguages = useMemo(
     () => codeBlockLanguagesForEditor(codeHighlight),
@@ -169,7 +298,11 @@ export function App() {
               void (library.section === 'snippets' ? library.onCreateSnippet() : library.onCreateNote())
             }
             onSelect={library.selectItem}
-            onRemove={(id) => void library.onRemove(id)}
+            onRemove={onRemove}
+            bookPosts={library.section === 'library' ? bookPosts : null}
+            onPublish={onPublish}
+            onRepublish={onPublish}
+            onUnpublish={onUnpublish}
             onMove={
               library.section === 'library'
                 ? (id, delta) => void library.onMoveNote(id, delta)
@@ -259,6 +392,15 @@ export function App() {
           onCodeHighlightChange={setCodeHighlight}
         />
       ) : null}
+
+      {categories ? (
+        <CategoryDialog
+          categories={categories}
+          onSelect={(id) => finishCategory(id)}
+          onCancel={() => finishCategory(null)}
+        />
+      ) : null}
+      {notice ? <NoticeDialog message={notice} onClose={() => setNotice(null)} /> : null}
 
       <PromptHost />
     </div>

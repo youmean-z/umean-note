@@ -6,6 +6,7 @@ import {
   emptyDoc,
   encodeId,
   MemoryNoteRepository,
+  NoteService,
   migrateDatabase,
   SqliteNoteRepository,
 } from '../dist/index.js';
@@ -185,4 +186,16 @@ test('memory repository matches tag queries', async () => {
   assert.equal(await notes.renameTag('乙', ''), 1);
   assert.deepEqual((await notes.get(41)).tags, ['甲']);
   assert.deepEqual(await notes.tagCounts(), [{ tag: '甲', count: 2 }]);
+});
+
+test('saving the same content leaves the update time', async () => {
+  const notes = new MemoryNoteRepository();
+  const service = new NoteService(notes);
+  const created = await service.create({ id: 7, kind: 'note', title: '原来', content: emptyDoc });
+  const again = await service.saveContent(7, emptyDoc, '原来');
+  assert.equal(again.updatedAt, created.updatedAt);
+  assert.equal(again.version, created.version);
+  const changed = await service.saveContent(7, emptyDoc, '改过');
+  assert.equal(changed.title, '改过');
+  assert.equal(changed.version, created.version + 1);
 });

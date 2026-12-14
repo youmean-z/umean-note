@@ -1,11 +1,20 @@
 import { useEffect, useState, useRef } from 'react';
-import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import type { Note, NoteId } from '@umean-note/shared';
-import { startSilentSync } from '@umean-note/shared';
+import type { BlogCategory, BookPostStatus, Note, NoteId } from '@umean-note/shared';
+import {
+  listBookPosts,
+  publishErrorMessage,
+  publishNote,
+  PublishRequestError,
+  removeAfterUnpublish,
+  startSilentSync,
+  unpublishNote,
+} from '@umean-note/shared';
 import { BottomTabs } from './src/components/BottomTabs';
 import { ItemActionSheet } from './src/components/ItemActionSheet';
+import { NoticeModal } from './src/components/NoticeModal';
 import { PromptModal } from './src/components/PromptModal';
 import { AppSettingsProvider, useAppSettings } from './src/hooks/useAppSettings';
 import { useMobileLibrary } from './src/hooks/useMobileLibrary';
@@ -32,6 +41,113 @@ function AppShell() {
   libraryRef.current = library;
   const settingsRef = useRef({ serverUrl: syncServerUrl, apiKey: syncApiKey });
   settingsRef.current = { serverUrl: syncServerUrl, apiKey: syncApiKey };
+  const [bookPosts, setBookPosts] = useState<BookPostStatus[] | null>(null);
+  const statusBookId = useRef<NoteId | null>(null);
+  const [bookPostsToken, setBookPostsToken] = useState(0);
+  const [categories, setCategories] = useState<BlogCategory[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const categoryWait = useRef<{ resolve: (id: number | null) => void } | null>(null);
+
+  const chooseCategory = (list: BlogCategory[]) =>
+    new Promise<number | null>((resolve) => {
+      categoryWait.current = { resolve };
+      setCategories(list);
+    });
+
+  const finishCategory = (id: number | null) => {
+    categoryWait.current?.resolve(id);
+    categoryWait.current = null;
+    setCategories(null);
+  };
+
+  useEffect(() => {
+    const bookId = library.canUseArticleDrawer ? library.activeBookId : null;
+    if (bookId == null) {
+      statusBookId.current = null;
+      setBookPosts(null);
+      return;
+    }
+    const origin = syncServerUrl.trim().replace(/\/+$/, '');
+    const apiKey = syncApiKey.trim();
+    if (!origin || !apiKey) {
+      statusBookId.current = null;
+      setBookPosts(null);
+      return;
+    }
+    if (statusBookId.current !== bookId) {
+      statusBookId.current = bookId;
+      setBookPosts(null);
+    }
+    let cancelled = false;
+    void listBookPosts(origin, apiKey, bookId).then(
+      (posts) => {
+        if (!cancelled) {
+          setBookPosts(posts);
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setBookPosts(null);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [library.canUseArticleDrawer, library.activeBookId, bookPostsToken, syncServerUrl, syncApiKey]);
+
+  const publishBase = async (noteId: NoteId) => ({
+    noteId,
+    store: await createMobileSyncStore(),
+    getSettings: () => settingsRef.current,
+    persistCurrent: async () => {
+      await persistRef.current?.();
+    },
+  });
+
+  const onPublish = (noteId: NoteId) => {
+    void publishBase(noteId)
+      .then((base) => publishNote({ ...base, chooseCategory }))
+      .then((result) => {
+        if (result) {
+          setBookPostsToken((token) => token + 1);
+          setNotice('已发布');
+        }
+      })
+      .catch((error: unknown) => {
+        const code = error instanceof PublishRequestError ? error.code : 'sync_failed';
+        setNotice(publishErrorMessage(code));
+      });
+  };
+
+  const onUnpublish = (noteId: NoteId) => {
+    void publishBase(noteId)
+      .then((base) => unpublishNote(base))
+      .then(() => {
+        setBookPostsToken((token) => token + 1);
+        setNotice('已撤回');
+      })
+      .catch(() => setNotice('撤回失败，站点上的文章还在'));
+  };
+
+  const onDeleteArticle = (id: NoteId) => {
+    const published = bookPosts?.some((post) => post.noteId === id) ?? false;
+    if (!published) {
+      void library.remove(id);
+      return;
+    }
+    void publishBase(id)
+      .then((base) =>
+        removeAfterUnpublish({
+          ...base,
+          removeLocal: async () => {
+            await library.remove(id);
+          },
+        }),
+      )
+      .then(() => setBookPostsToken((token) => token + 1))
+      .catch(() => setNotice('撤回失败，站点上的文章还在'));
+  };
 
   useEffect(() => {
     let handle: { stop: () => void; kick: () => void } | null = null;
@@ -76,6 +192,10 @@ function AppShell() {
 
   useEffect(() => {
     const onBack = () => {
+      if (notice != null) {
+        setNotice(null);
+        return true;
+      }
       if (rename != null) {
         setRename(null);
         return true;
@@ -96,6 +216,7 @@ function AppShell() {
     const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
     return () => sub.remove();
   }, [
+    notice,
     rename,
     settingsOpen,
     library.drawerOpen,
@@ -155,7 +276,11 @@ function AppShell() {
           onCloseDrawer={() => library.setDrawerOpen(false)}
           onSelectArticle={library.openNoteInBook}
           onCreateArticle={() => void library.createNoteAndOpen()}
-          onDeleteArticle={(id) => void library.remove(id)}
+          onDeleteArticle={onDeleteArticle}
+          bookPosts={bookPosts}
+          onPublishArticle={onPublish}
+          onRepublishArticle={onPublish}
+          onUnpublishArticle={onUnpublish}
           onMoveArticle={(id, delta) => {
             if (library.activeBookId == null) {
               return;
@@ -235,6 +360,23 @@ function AppShell() {
         }}
       />
       <ItemActionSheet />
+      <NoticeModal message={notice} onClose={() => setNotice(null)} />
+      <Modal visible={categories != null} transparent animationType="slide" onRequestClose={() => finishCategory(null)}>
+        <Pressable style={styles.sheetBackdrop} onPress={() => finishCategory(null)}>
+          <Pressable style={[styles.sheet, { backgroundColor: colors.panel }]} onPress={(event) => event.stopPropagation()}>
+            <Text style={[styles.sheetTitle, { color: colors.ink }]}>选择分类</Text>
+            <Text style={[styles.sheetHint, { color: colors.muted }]}>这本书的第一篇公开文章需要一个分类。</Text>
+            {categories?.map((category) => (
+              <Pressable key={category.id} style={styles.sheetRow} onPress={() => finishCategory(category.id)}>
+                <Text style={{ color: colors.ink, fontSize: 16 }}>{category.name}</Text>
+              </Pressable>
+            ))}
+            <Pressable style={styles.sheetRow} onPress={() => finishCategory(null)}>
+              <Text style={{ color: colors.muted, fontSize: 16 }}>取消</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -260,5 +402,31 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(28, 25, 23, 0.35)',
+  },
+  sheet: {
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingBottom: 24,
+  },
+  sheetTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  sheetHint: {
+    fontSize: 13,
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
+  sheetRow: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
 });

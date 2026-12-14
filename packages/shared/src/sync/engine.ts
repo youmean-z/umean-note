@@ -11,6 +11,7 @@ import {
   KV_SYNC_ORIGIN,
 } from '../storage/schema.js';
 import type { IdGeneratorState } from '../id/store.js';
+import { contentWithConflictLabel, titleFromContent } from '../note/title.js';
 import { noteContentHash } from './hash.js';
 import { sha256Hex } from './sha256.js';
 
@@ -279,6 +280,12 @@ async function applyPushResult(
     await persistCurrent?.();
     const latest = (await store.getNote(sent.id)) ?? sent;
     const serverNote = outcome.note ? wireToNote(outcome.note) : null;
+    if (isContainer(latest.kind) || (serverNote != null && isContainer(serverNote.kind))) {
+      if (serverNote) {
+        await mergeContainer(store, latest, serverNote);
+      }
+      return true;
+    }
     if (!latest.deletedAt) {
       await forkNote(store, latest, latest.id, retargets);
     } else if (serverNote && !serverNote.deletedAt) {
@@ -310,6 +317,16 @@ async function applyPushResult(
     await store.applyRemoteNote(wireToNote(outcome.note));
     return true;
   }
+  if (
+    outcome.note &&
+    latest &&
+    isContainer(latest.kind) &&
+    (outcome.status === 'accepted' || outcome.status === 'identical') &&
+    latest.version !== sent.version
+  ) {
+    await store.updateNote(latest.id, { ackedVersion: outcome.note.version });
+    return true;
+  }
   if (latest && latest.version === sent.version) {
     await store.markNoteClean(sent.id, sent.version);
     return true;
@@ -337,11 +354,19 @@ async function applyPulledNote(
     return true;
   }
   if (!local.deletedAt) {
+    if (isContainer(local.kind)) {
+      await mergeContainer(store, local, incoming);
+      return true;
+    }
     await forkNote(store, local, local.id, retargets);
     await store.applyRemoteNote(incoming);
     return true;
   }
   if (!incoming.deletedAt) {
+    if (isContainer(incoming.kind)) {
+      await store.applyRemoteNote(incoming);
+      return true;
+    }
     await forkNote(store, incoming, null, retargets);
     return true;
   }
@@ -358,18 +383,40 @@ async function reconcileLibrary(store: SyncStore, serverNote: Note): Promise<voi
   }
 }
 
+function isContainer(kind: Note['kind']): boolean {
+  return kind === 'book' || kind === 'shelf' || kind === 'library';
+}
+
+async function mergeContainer(store: SyncStore, local: Note, serverNote: Note): Promise<void> {
+  const union = unionIds(serverNote.childOrder, local.childOrder);
+  await store.applyRemoteNote({ ...serverNote, childOrder: union });
+  const same =
+    union.length === serverNote.childOrder.length &&
+    union.every((id, index) => id === serverNote.childOrder[index]);
+  if (!same) {
+    await store.updateNote(serverNote.id, {
+      childOrder: union,
+      ackedVersion: serverNote.version,
+    });
+  }
+}
+
 async function forkNote(
   store: SyncStore,
   source: Note,
   retargetFrom: NoteId | null,
   retargets: Array<{ from: NoteId; to: NoteId }>,
 ): Promise<void> {
+  if (source.kind !== 'note' && source.kind !== 'snippet') {
+    return;
+  }
+  const content = contentWithConflictLabel(source.content);
   const copy = await store.insertNote({
     id: nextId(),
-    kind: source.kind === 'library' ? 'note' : source.kind,
+    kind: source.kind,
     parentId: source.parentId,
-    title: `${source.title}（冲突）`,
-    content: source.content,
+    title: titleFromContent(content),
+    content,
     tags: [...source.tags],
     citedIn: [...source.citedIn],
     childOrder: [],
@@ -384,9 +431,24 @@ async function forkNote(
   if (source.parentId != null) {
     const parent = await store.getNote(source.parentId);
     if (parent && !parent.deletedAt && !parent.childOrder.includes(copy.id)) {
-      await store.updateNote(parent.id, { childOrder: [...parent.childOrder, copy.id] });
+      await store.updateNote(parent.id, {
+        childOrder: insertAfter(parent.childOrder, source.id, copy.id),
+      });
     }
   }
+}
+
+function insertAfter(order: NoteId[], afterId: NoteId, id: NoteId): NoteId[] {
+  if (order.includes(id)) {
+    return order;
+  }
+  const index = order.indexOf(afterId);
+  if (index < 0) {
+    return [...order, id];
+  }
+  const next = order.slice();
+  next.splice(index + 1, 0, id);
+  return next;
 }
 
 type WireAsset = {

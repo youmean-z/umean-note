@@ -18,6 +18,7 @@ import { buildToolbarTheme, UmeanTenTapToolbar } from 'umean/tentap/toolbar';
 import {
   insertSnippetContentAtCaret,
   titleFromContent,
+  type BookPostStatus,
   type Note,
   type NoteContent,
   type NoteId,
@@ -65,6 +66,10 @@ type EditorScreenProps = {
   onCreateArticle: () => void;
   onDeleteArticle: (id: NoteId) => void;
   onMoveArticle: (id: NoteId, delta: -1 | 1) => void;
+  bookPosts?: BookPostStatus[] | null;
+  onPublishArticle?: (id: NoteId) => void;
+  onRepublishArticle?: (id: NoteId) => void;
+  onUnpublishArticle?: (id: NoteId) => void;
   onBack: () => void;
   onSaved: () => Promise<unknown>;
   persistRef?: MutableRefObject<(() => Promise<void>) | null>;
@@ -113,6 +118,10 @@ function EditorScreenSession({
   onCreateArticle,
   onDeleteArticle,
   onMoveArticle,
+  bookPosts = null,
+  onPublishArticle,
+  onRepublishArticle,
+  onUnpublishArticle,
   onBack,
   onSaved,
   persistRef,
@@ -333,6 +342,10 @@ function EditorScreenSession({
           onCreate={() => void handleCreateArticle()}
           onDelete={(id) => void onDeleteArticle(id)}
           onMove={(id, delta) => void onMoveArticle(id, delta)}
+          bookPosts={bookPosts}
+          onPublish={onPublishArticle}
+          onRepublish={onRepublishArticle}
+          onUnpublish={onUnpublishArticle}
         />
       ) : null}
 

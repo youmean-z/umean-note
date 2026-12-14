@@ -10,7 +10,8 @@ import {
 } from '../types/note.js';
 import type { TagCount } from './tags.js';
 import type { NoteRepository } from '../storage/types.js';
-import { titleFromContent } from './title.js';
+import { canonicalJSON } from '../sync/hash.js';
+import { UNTITLED_NOTE_TITLE, titleFromContent } from './title.js';
 import { appendSnippetContent } from './insert.js';
 import { appendId, moveId, removeId, sortByOrder } from './order.js';
 
@@ -97,10 +98,19 @@ export class NoteService {
     return this.repo.renameTag(from, to);
   }
 
-  saveContent(id: NoteId, content: NoteContent, title?: string): Promise<Note> {
+  async saveContent(id: NoteId, content: NoteContent, title?: string): Promise<Note> {
+    const nextTitle = (title ?? titleFromContent(content)).trim() || UNTITLED_NOTE_TITLE;
+    const existing = await this.repo.get(id);
+    if (
+      existing &&
+      existing.title === nextTitle &&
+      canonicalJSON(existing.content) === canonicalJSON(content)
+    ) {
+      return existing;
+    }
     return this.repo.update(id, {
       content,
-      title: title ?? titleFromContent(content),
+      title: nextTitle,
     });
   }
 
