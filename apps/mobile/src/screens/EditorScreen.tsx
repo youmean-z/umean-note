@@ -28,6 +28,7 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { useMobileEditor } from '../hooks/useMobileEditor';
 import { contentToPersistedAssets } from '../lib/assets';
+import { editorCodeBlockLanguages } from '../lib/codeHighlightSettings';
 import { useEditorDocumentTheme } from '../lib/editorDocumentTheme';
 import {
   hardRevealCaretSmooth,
@@ -62,7 +63,28 @@ type EditorScreenProps = {
   persistRef?: MutableRefObject<(() => Promise<void>) | null>;
 };
 
-export function EditorScreen({
+/** 设置变更时用 key 重建，确保 TenTap bridges / 语言表生效 */
+export function EditorScreen(props: EditorScreenProps) {
+  const { codeHighlight } = useAppSettings();
+  const codeBlockLanguages = useMemo(
+    () => editorCodeBlockLanguages(codeHighlight),
+    [codeHighlight],
+  );
+  const sessionKey = `${props.headingMode}:${codeHighlight.enabled}:${codeBlockLanguages.join(',')}`;
+  return (
+    <EditorScreenSession
+      key={sessionKey}
+      {...props}
+      codeBlockLanguages={codeBlockLanguages}
+    />
+  );
+}
+
+type EditorScreenSessionProps = EditorScreenProps & {
+  codeBlockLanguages: string[];
+};
+
+function EditorScreenSession({
   service,
   activeId,
   title,
@@ -82,8 +104,9 @@ export function EditorScreen({
   onBack,
   onSaved,
   persistRef,
-}: EditorScreenProps) {
-  const { colors, resolved } = useAppSettings();
+  codeBlockLanguages,
+}: EditorScreenSessionProps) {
+  const { colors, resolved, readOnly, setReadOnly } = useAppSettings();
   const { height: keyboardHeight, durationMs: keyboardDurationMs } =
     useKeyboardHeight();
   const keyboardUp = keyboardHeight > 0;
@@ -96,8 +119,9 @@ export function EditorScreen({
     () =>
       createTenTapBridges({
         headingPolicy: { mode: headingMode },
+        codeBlockLanguages,
       }),
-    [headingMode],
+    [headingMode, codeBlockLanguages],
   );
 
   const customSourceRef = useRef<string | null>(null);
@@ -118,6 +142,7 @@ export function EditorScreen({
     bridgeExtensions: bridges,
     autofocus: false,
     avoidIosKeyboard: false,
+    editable: !readOnly,
     theme: editorTheme as never,
     onChange: () => {
       scheduleSaveRef.current();
@@ -250,6 +275,8 @@ export function EditorScreen({
       <ScreenHeader
         title={title || '未命名'}
         onBack={() => void handleBack()}
+        secondaryLabel={readOnly ? '编辑' : '只读'}
+        onSecondaryPress={() => setReadOnly(!readOnly)}
         rightLabel={showArticleDrawer ? '文章' : undefined}
         onRightPress={showArticleDrawer ? onOpenDrawer : undefined}
       />
@@ -258,7 +285,7 @@ export function EditorScreen({
           <RichText editor={editor} />
         </View>
 
-        {keyboardUp ? (
+        {keyboardUp && !readOnly ? (
           <UmeanTenTapToolbar
             editor={editor}
             colors={colors}

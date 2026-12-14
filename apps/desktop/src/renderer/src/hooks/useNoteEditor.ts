@@ -19,6 +19,10 @@ type UseNoteEditorOptions = {
   ready: boolean;
   workspace: boolean;
   headingMode: HeadingMode;
+  /** 传给 umean 的代码块语言 id；`[]` 关闭高亮 */
+  codeBlockLanguages: string[];
+  /** 全局只读；切换时不重建编辑器 */
+  readOnly: boolean;
   onSaved: () => Promise<unknown>;
   onRequestInsertSnippet: () => void;
 };
@@ -30,6 +34,8 @@ export function useNoteEditor({
   ready,
   workspace,
   headingMode,
+  codeBlockLanguages,
+  readOnly,
   onSaved,
   onRequestInsertSnippet,
 }: UseNoteEditorOptions) {
@@ -41,6 +47,14 @@ export function useNoteEditor({
   const headingModeRef = useRef(headingMode);
   const onRequestInsertSnippetRef = useRef(onRequestInsertSnippet);
   const insertCaretRef = useRef<{ from: number; to: number } | null>(null);
+  /** 编辑器被拆掉前正在写入的内容，重建后加载正文要等它结束 */
+  const flushRef = useRef<Promise<void>>(Promise.resolve());
+  const persistCurrentRef = useRef<() => Promise<void>>(async () => undefined);
+  const saveContentRef = useRef<(id: NoteId, json: NoteContent) => Promise<void>>(
+    async () => undefined,
+  );
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
 
   activeIdRef.current = activeId;
   headingModeRef.current = headingMode;
@@ -62,6 +76,8 @@ export function useNoteEditor({
     [onSaved, service],
   );
 
+  saveContentRef.current = saveContent;
+
   const persistCurrent = useCallback(async () => {
     const core = coreRef.current;
     const id = activeIdRef.current;
@@ -77,6 +93,8 @@ export function useNoteEditor({
     }
     await saveContent(id, json);
   }, [cancelPendingSave, saveContent, service]);
+
+  persistCurrentRef.current = persistCurrent;
 
   const insertSnippet = useCallback(
     async (snippetId: NoteId) => {
@@ -143,6 +161,9 @@ export function useNoteEditor({
         headingPolicy: {
           mode: headingMode,
         },
+        rich: {
+          codeBlockLanguages,
+        },
         upload: {
           onImageUpload: async ({ file }) => {
             const noteId = activeIdRef.current;
@@ -198,7 +219,7 @@ export function useNoteEditor({
             if (!note) {
               return;
             }
-            return saveContent(id, json).then(() => {
+            return saveContentRef.current(id, json).then(() => {
               const current = coreRef.current;
               if (current && JSON.stringify(current.getJSON()) === snapshot) {
                 current.markClean();
@@ -209,14 +230,26 @@ export function useNoteEditor({
       },
     });
 
+    core.setEditable(!readOnlyRef.current);
     coreRef.current = core;
 
     return () => {
-      cancelPendingSave();
+      // getJSON 在第一次 await 之前完成，随后即可销毁实例
+      flushRef.current = persistCurrentRef.current();
       core.destroy();
       coreRef.current = null;
     };
-  }, [cancelPendingSave, headingMode, ready, saveContent, service, workspace]);
+  }, [
+    codeBlockLanguages,
+    headingMode,
+    ready,
+    service,
+    workspace,
+  ]);
+
+  useEffect(() => {
+    coreRef.current?.setEditable(!readOnly);
+  }, [readOnly]);
 
   useEffect(() => {
     const core = coreRef.current;
@@ -226,7 +259,17 @@ export function useNoteEditor({
 
     let cancelled = false;
     hydratingRef.current = true;
-    void service.get(activeId).then((note) => {
+    const flush = flushRef.current;
+    void (async () => {
+      try {
+        await flush;
+      } catch {
+        // 写入失败时仍展示库里的上一份正文
+      }
+      if (cancelled) {
+        return;
+      }
+      const note = await service.get(activeId);
       if (cancelled) {
         return;
       }
@@ -240,12 +283,12 @@ export function useNoteEditor({
       hydratingRef.current = true;
       core.setJSON(contentToDisplayAssets(note.content));
       hydratingRef.current = false;
-    });
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [activeId, ready, setActiveId, workspace, headingMode, service]);
+  }, [activeId, codeBlockLanguages, ready, setActiveId, workspace, headingMode, service]);
 
   return { hostRef, persistCurrent, cancelPendingSave, insertSnippet, restoreInsertCaret };
 }

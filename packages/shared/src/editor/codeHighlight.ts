@@ -36,7 +36,7 @@ export function parseCodeHighlightSettings(
 
     return {
       enabled,
-      languages: languages.length > 0 || !enabled ? uniqueIds(languages) : fallback.languages,
+      languages: uniqueIds(languages),
     };
   } catch {
     return fallback;

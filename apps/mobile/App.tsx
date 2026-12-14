@@ -81,8 +81,7 @@ function AppShell() {
         return true;
       }
       if (settingsOpen) {
-        setSettingsOpen(false);
-        return true;
+        return false;
       }
       if (library.drawerOpen) {
         library.setDrawerOpen(false);
@@ -174,7 +173,6 @@ function AppShell() {
                     }
                   });
                 }}
-                onRename={(item) => openRename(item, '随记名称')}
                 onDelete={(id) => void library.remove(id)}
                 onOpenSettings={() => setSettingsOpen(true)}
               />

@@ -21,7 +21,33 @@ type ActivityBarProps = {
   onToggleFocus: () => void;
   onCycleTheme: () => void;
   onOpenSettings: () => void;
+  readOnly: boolean;
+  onToggleReadOnly: () => void;
 };
+
+function ReadOnlyIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <rect
+        x="3.2"
+        y="7"
+        width="9.6"
+        height="6.2"
+        rx="1.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+      />
+      <path
+        d="M5.2 7V5.1a2.8 2.8 0 0 1 5.6 0V7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 function SettingsIcon() {
   return (
@@ -56,6 +82,8 @@ export function ActivityBar({
   onToggleFocus,
   onCycleTheme,
   onOpenSettings,
+  readOnly,
+  onToggleReadOnly,
 }: ActivityBarProps) {
   return (
     <nav className="activity-bar" aria-label="主导航">
@@ -144,11 +172,21 @@ export function ActivityBar({
         <button
           type="button"
           className="icon-btn"
-          aria-label="同步设置"
-          title="同步设置"
+          aria-label="设置"
+          title="设置"
           onClick={onOpenSettings}
         >
           <SettingsIcon />
+        </button>
+        <button
+          type="button"
+          className={readOnly ? 'icon-btn icon-btn-active' : 'icon-btn'}
+          aria-pressed={readOnly}
+          aria-label={readOnly ? '退出只读' : '只读'}
+          title={readOnly ? '退出只读，恢复编辑' : '只读'}
+          onClick={onToggleReadOnly}
+        >
+          <ReadOnlyIcon />
         </button>
         <ThemeToggle pref={themePref} onCycle={onCycleTheme} />
       </div>

@@ -8,6 +8,13 @@ import {
   type ReactNode,
 } from 'react';
 import { Appearance, useColorScheme } from 'react-native';
+import type { CodeHighlightSettings } from '@umean-note/shared';
+import {
+  CODE_HIGHLIGHT_KEY,
+  defaultMobileCodeHighlight,
+  parseMobileCodeHighlight,
+  serializeMobileCodeHighlight,
+} from '../lib/codeHighlightSettings';
 import { getSetting, setSetting } from '../settingsStore';
 import {
   colorsFor,
@@ -21,6 +28,7 @@ import {
 const THEME_KEY = 'theme';
 const SYNC_URL_KEY = 'sync.serverUrl';
 const SYNC_API_KEY = 'sync.apiKey';
+const READ_ONLY_KEY = 'editor.readOnly';
 
 type AppSettingsValue = {
   ready: boolean;
@@ -32,6 +40,10 @@ type AppSettingsValue = {
   setSyncServerUrl: (value: string) => void;
   syncApiKey: string;
   setSyncApiKey: (value: string) => void;
+  codeHighlight: CodeHighlightSettings;
+  setCodeHighlight: (settings: CodeHighlightSettings) => void;
+  readOnly: boolean;
+  setReadOnly: (value: boolean) => void;
 };
 
 const AppSettingsContext = createContext<AppSettingsValue | null>(null);
@@ -44,15 +56,21 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [themePref, setThemePrefState] = useState<ThemePref>('system');
   const [syncServerUrl, setSyncServerUrlState] = useState('');
   const [syncApiKey, setSyncApiKeyState] = useState('');
+  const [codeHighlight, setCodeHighlightState] = useState<CodeHighlightSettings>(
+    () => defaultMobileCodeHighlight(),
+  );
+  const [readOnly, setReadOnlyState] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [themeRaw, urlRaw, keyRaw] = await Promise.all([
+        const [themeRaw, urlRaw, keyRaw, highlightRaw, readOnlyRaw] = await Promise.all([
           getSetting(THEME_KEY),
           getSetting(SYNC_URL_KEY),
           getSetting(SYNC_API_KEY),
+          getSetting(CODE_HIGHLIGHT_KEY),
+          getSetting(READ_ONLY_KEY),
         ]);
         if (cancelled) {
           return;
@@ -62,6 +80,8 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         }
         setSyncServerUrlState(urlRaw ?? '');
         setSyncApiKeyState(keyRaw ?? '');
+        setCodeHighlightState(parseMobileCodeHighlight(highlightRaw));
+        setReadOnlyState(readOnlyRaw === '1');
       } finally {
         if (!cancelled) {
           setReady(true);
@@ -95,6 +115,16 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     void setSetting(SYNC_API_KEY, value);
   }, []);
 
+  const setCodeHighlight = useCallback((settings: CodeHighlightSettings) => {
+    setCodeHighlightState(settings);
+    void setSetting(CODE_HIGHLIGHT_KEY, serializeMobileCodeHighlight(settings));
+  }, []);
+
+  const setReadOnly = useCallback((value: boolean) => {
+    setReadOnlyState(value);
+    void setSetting(READ_ONLY_KEY, value ? '1' : '0');
+  }, []);
+
   const resolved = resolveTheme(themePref, systemDark);
   const colors = colorsFor(resolved);
 
@@ -109,6 +139,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       setSyncServerUrl,
       syncApiKey,
       setSyncApiKey,
+      codeHighlight,
+      setCodeHighlight,
+      readOnly,
+      setReadOnly,
     }),
     [
       ready,
@@ -120,6 +154,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       setSyncServerUrl,
       syncApiKey,
       setSyncApiKey,
+      codeHighlight,
+      setCodeHighlight,
+      readOnly,
+      setReadOnly,
     ],
   );
 

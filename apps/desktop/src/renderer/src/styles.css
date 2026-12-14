@@ -189,6 +189,11 @@ body {
   background: var(--hover);
 }
 
+.activity-bottom .icon-btn.icon-btn-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .shell {
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr var(--ai-rail-w);
@@ -717,7 +722,77 @@ body {
 }
 
 .sync-settings-modal {
-  max-height: none;
+  max-height: min(86vh, 720px);
+  width: min(440px, calc(100% - 32px));
+  overflow: auto;
+}
+
+.modal-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 16px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.modal-tab {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modal-tab[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.modal-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.modal-check-row input {
+  margin: 0;
+}
+
+.modal-lang-id {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.modal-lang-toolbar {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.modal-lang-list {
+  max-height: min(48vh, 420px);
+  overflow: auto;
+  margin: 0 0 16px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.modal-lang-list.is-disabled {
+  opacity: 0.55;
 }
 
 .modal-actions {

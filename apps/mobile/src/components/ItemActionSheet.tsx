@@ -41,13 +41,16 @@ export function ItemActionSheet() {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <View style={styles.root}>
-        <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="关闭" />
-        <View
+      <Pressable style={styles.backdrop} onPress={close}>
+        <Pressable
           style={[
             styles.sheet,
-            { backgroundColor: colors.panel, paddingBottom: Math.max(insets.bottom, 12) },
+            {
+              backgroundColor: colors.panel,
+              paddingBottom: Math.max(insets.bottom, 16),
+            },
           ]}
+          onPress={(event) => event.stopPropagation()}
         >
           {phase === 'actions' && item && actions ? (
             <>
@@ -97,8 +100,8 @@ export function ItemActionSheet() {
               />
             </>
           ) : null}
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }
@@ -121,8 +124,8 @@ function ActionRow({
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: pressed ? colors.accentSoft : colors.paper,
-          borderColor: colors.line,
+          borderTopColor: colors.line,
+          backgroundColor: pressed ? colors.accentSoft : 'transparent',
         },
       ]}
       onPress={onPress}
@@ -130,10 +133,7 @@ function ActionRow({
       <Text
         style={[
           styles.rowText,
-          {
-            color: danger ? colors.danger : muted ? colors.muted : colors.ink,
-            fontWeight: danger ? '600' : '500',
-          },
+          { color: danger ? colors.danger : muted ? colors.muted : colors.ink },
         ]}
       >
         {label}
@@ -143,43 +143,35 @@ function ActionRow({
 }
 
 const styles = StyleSheet.create({
-  root: {
+  backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(28, 25, 23, 0.4)',
+    backgroundColor: 'rgba(28, 25, 23, 0.35)',
   },
   sheet: {
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
-    paddingTop: 10,
-    paddingHorizontal: 12,
   },
   title: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600',
-    textAlign: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
   },
   subtitle: {
     fontSize: 13,
-    textAlign: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 8,
     lineHeight: 18,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    marginTop: -6,
   },
   row: {
-    borderRadius: 10,
-    paddingVertical: 14,
     paddingHorizontal: 16,
-    marginBottom: 8,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   rowText: {
-    fontSize: 16,
-    textAlign: 'center',
+    fontSize: 15,
   },
 });

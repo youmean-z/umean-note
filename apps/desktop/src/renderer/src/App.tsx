@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import 'umean/styles/rich.css';
 import { ActivityBar } from './components/ActivityBar';
 import { AiPanel } from './components/AiPanel';
@@ -15,8 +15,14 @@ import { useLayoutMode } from './hooks/useLayoutMode';
 import { useLibrary } from './hooks/useLibrary';
 import { useNoteEditor } from './hooks/useNoteEditor';
 import { useSidebarCollapsed } from './hooks/useSidebarCollapsed';
-import { startSilentSync } from '@umean-note/shared';
+import {
+  codeBlockLanguagesForEditor,
+  startSilentSync,
+  type CodeHighlightSettings,
+} from '@umean-note/shared';
 import { createDesktopSyncStore } from './lib/desktopSyncStore';
+import { readCodeHighlightSettings } from './lib/codeHighlightSettings';
+import { readReadOnly, writeReadOnly } from './lib/readOnlySettings';
 import { readSyncSettings } from './lib/syncSettings';
 import type { EditorBridge } from './types';
 
@@ -30,12 +36,21 @@ export function App() {
   const theme = useAppTheme();
   const sidebar = useSidebarCollapsed();
   const [syncSettingsOpen, setSyncSettingsOpen] = useState(false);
+  const [codeHighlight, setCodeHighlight] = useState<CodeHighlightSettings>(
+    () => readCodeHighlightSettings(),
+  );
+  const [readOnly, setReadOnly] = useState(() => readReadOnly());
   const library = useLibrary(editorBridge);
   const layout = useLayoutMode(library.workspace);
   const aiPanel = useAiPanelCollapsed(library.workspace && layout.mode === 'normal');
   const syncKick = useRef<() => void>(() => undefined);
   const libraryRef = useRef(library);
   libraryRef.current = library;
+
+  const codeBlockLanguages = useMemo(
+    () => codeBlockLanguagesForEditor(codeHighlight),
+    [codeHighlight],
+  );
 
   const editor = useNoteEditor({
     service: library.service,
@@ -44,6 +59,8 @@ export function App() {
     ready: library.ready,
     workspace: library.workspace,
     headingMode: library.headingMode,
+    codeBlockLanguages,
+    readOnly,
     onSaved: async () => {
       await library.refresh();
       syncKick.current();
@@ -126,6 +143,14 @@ export function App() {
           onToggleFocus={layout.toggleFocus}
           onCycleTheme={theme.cycle}
           onOpenSettings={() => setSyncSettingsOpen(true)}
+          readOnly={readOnly}
+          onToggleReadOnly={() => {
+            setReadOnly((prev) => {
+              const next = !prev;
+              writeReadOnly(next);
+              return next;
+            });
+          }}
         />
       ) : null}
 
@@ -142,7 +167,6 @@ export function App() {
               void (library.section === 'snippets' ? library.onCreateSnippet() : library.onCreateNote())
             }
             onSelect={library.selectItem}
-            onRename={(id, current, label) => void library.onRename(id, current, label)}
             onRemove={(id) => void library.onRemove(id)}
             onMove={
               library.section === 'library'
@@ -219,7 +243,10 @@ export function App() {
       ) : null}
 
       {syncSettingsOpen ? (
-        <SyncSettingsModal onClose={() => setSyncSettingsOpen(false)} />
+        <SyncSettingsModal
+          onClose={() => setSyncSettingsOpen(false)}
+          onCodeHighlightChange={setCodeHighlight}
+        />
       ) : null}
 
       <PromptHost />

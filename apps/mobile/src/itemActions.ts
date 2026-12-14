@@ -1,7 +1,7 @@
 import type { Note } from '@umean-note/shared';
 
 export type ItemActions = {
-  /** 文章标题由正文生成，不提供重命名 */
+  /** 文章和随记的标题由正文生成，不提供重命名 */
   onRename?: () => void;
   onDelete: () => void;
   onMoveUp?: () => void;

@@ -8,7 +8,6 @@ type RandomTabProps = {
   snippets: Note[];
   onOpen: (id: NoteId) => void;
   onCreate: () => void;
-  onRename: (item: Note) => void;
   onDelete: (id: NoteId) => void;
   onOpenSettings: () => void;
 };
@@ -17,7 +16,6 @@ export function RandomTab({
   snippets,
   onOpen,
   onCreate,
-  onRename,
   onDelete,
   onOpenSettings,
 }: RandomTabProps) {
@@ -53,7 +51,6 @@ export function RandomTab({
               onPress={() => onOpen(item.id)}
               onLongPress={() =>
                 presentItemActions(item, {
-                  onRename: () => onRename(item),
                   onDelete: () => onDelete(item.id),
                 })
               }

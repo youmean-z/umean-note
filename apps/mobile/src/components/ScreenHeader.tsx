@@ -66,7 +66,7 @@ export function ScreenHeader({
           >
             <Text style={styles.btnText}>{rightLabel}</Text>
           </Pressable>
-        ) : (
+        ) : secondaryLabel ? null : (
           <View style={styles.sidePlaceholder} />
         )}
       </View>
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   side: {
-    minWidth: 72,
+    minWidth: 88,
     flexDirection: 'row',
     alignItems: 'center',
   },
