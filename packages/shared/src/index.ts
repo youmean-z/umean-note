@@ -126,3 +126,11 @@ export {
   toAssetDisplayUrl,
   toAssetSrc,
 } from './asset/index.js';
+
+export {
+  codeBlockLanguagesForEditor,
+  defaultCodeHighlightSettings,
+  parseCodeHighlightSettings,
+  serializeCodeHighlightSettings,
+  type CodeHighlightSettings,
+} from './editor/codeHighlight.js';
