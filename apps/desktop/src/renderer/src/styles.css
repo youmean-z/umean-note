@@ -577,6 +577,75 @@ body {
   display: block;
 }
 
+.note-list,
+.editor-scroll,
+.bookshelf,
+.ai-messages,
+.modal,
+.sync-settings-modal,
+.modal-lang-list,
+.picker-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+}
+
+.note-list::-webkit-scrollbar,
+.editor-scroll::-webkit-scrollbar,
+.bookshelf::-webkit-scrollbar,
+.ai-messages::-webkit-scrollbar,
+.modal::-webkit-scrollbar,
+.sync-settings-modal::-webkit-scrollbar,
+.modal-lang-list::-webkit-scrollbar,
+.picker-list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.note-list::-webkit-scrollbar-track,
+.editor-scroll::-webkit-scrollbar-track,
+.bookshelf::-webkit-scrollbar-track,
+.ai-messages::-webkit-scrollbar-track,
+.modal::-webkit-scrollbar-track,
+.sync-settings-modal::-webkit-scrollbar-track,
+.modal-lang-list::-webkit-scrollbar-track,
+.picker-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.note-list::-webkit-scrollbar-thumb,
+.editor-scroll::-webkit-scrollbar-thumb,
+.bookshelf::-webkit-scrollbar-thumb,
+.ai-messages::-webkit-scrollbar-thumb,
+.modal::-webkit-scrollbar-thumb,
+.sync-settings-modal::-webkit-scrollbar-thumb,
+.modal-lang-list::-webkit-scrollbar-thumb,
+.picker-list::-webkit-scrollbar-thumb {
+  background: var(--muted);
+  border-radius: 3px;
+}
+
+.note-list::-webkit-scrollbar-thumb:hover,
+.editor-scroll::-webkit-scrollbar-thumb:hover,
+.bookshelf::-webkit-scrollbar-thumb:hover,
+.ai-messages::-webkit-scrollbar-thumb:hover,
+.modal::-webkit-scrollbar-thumb:hover,
+.sync-settings-modal::-webkit-scrollbar-thumb:hover,
+.modal-lang-list::-webkit-scrollbar-thumb:hover,
+.picker-list::-webkit-scrollbar-thumb:hover {
+  background: var(--ink);
+}
+
+.note-list::-webkit-scrollbar-button,
+.editor-scroll::-webkit-scrollbar-button,
+.bookshelf::-webkit-scrollbar-button,
+.ai-messages::-webkit-scrollbar-button,
+.modal::-webkit-scrollbar-button,
+.sync-settings-modal::-webkit-scrollbar-button,
+.modal-lang-list::-webkit-scrollbar-button,
+.picker-list::-webkit-scrollbar-button {
+  display: none;
+}
+
 .note-list {
   list-style: none;
   margin: 0;

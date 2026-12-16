@@ -4,6 +4,13 @@ import { createNoteService } from '../lib/noteService';
 import { renameWithPrompt } from '../lib/prompt';
 import type { EditorBridge, HeadingMode, Section } from '../types';
 
+function latestNoteId(notes: Note[]): NoteId | null {
+  if (notes.length === 0) {
+    return null;
+  }
+  return [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.id ?? null;
+}
+
 export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
   const service = useMemo(() => createNoteService(), []);
   const [items, setItems] = useState<Note[]>([]);
@@ -134,7 +141,7 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     );
     setSection('library');
     setActiveBookId(bookId);
-    setActiveId(ordered[0]?.id ?? null);
+    setActiveId(latestNoteId(ordered));
   };
 
   const backToShelves = () => {
@@ -163,7 +170,7 @@ export function useLibrary(editorRef: MutableRefObject<EditorBridge>) {
     if (next === 'snippets') {
       setActiveId(snippets[0]?.id ?? null);
     } else if (activeBookId) {
-      setActiveId(bookNotes[0]?.id ?? null);
+      setActiveId(latestNoteId(bookNotes));
     } else {
       setActiveId(null);
     }
