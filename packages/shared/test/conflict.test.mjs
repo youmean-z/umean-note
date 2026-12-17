@@ -240,7 +240,7 @@ test('a conflict copy sits under the article and keeps the suffix in the heading
   assert.equal(copy.title, '本地（冲突）');
   assert.equal(titleFromContent(copy.content), '本地（冲突）');
   assert.deepEqual(books[0].childOrder, [20, copy.id, 21]);
-  assert.equal(books[0].ackedVersion, 2);
+  assert.equal(books[0].ackedVersion, 1);
 
   pushes.length = 0;
   await runSync({
@@ -257,7 +257,7 @@ test('a conflict copy sits under the article and keeps the suffix in the heading
     }),
   });
   const bookPush = pushes[0].notes.find((item) => item.id === 10);
-  assert.equal(bookPush.baseVersion, 2);
+  assert.equal(bookPush.baseVersion, 1);
 });
 
 test('a conflicting book merges children instead of cloning itself', async () => {
@@ -332,6 +332,79 @@ test('a conflicting book merges children instead of cloning itself', async () =>
   });
   const again = pushes.at(-1).notes.find((item) => item.id === 10);
   assert.equal(again.baseVersion, 2);
+});
+
+test('a conflicting reorder keeps local order and inserts the server-only id', async () => {
+  const book = makeNote({
+    id: 10,
+    kind: 'book',
+    parentId: 5,
+    title: '书',
+    content: doc('书'),
+    childOrder: [21, 20],
+    version: 4,
+    ackedVersion: 1,
+    dirty: true,
+  });
+  const store = memoryStore([book]);
+  await runSync({
+    store,
+    getSettings: settings,
+    fetchImpl: syncFetch(() => [
+      {
+        id: 10,
+        status: 'conflict',
+        version: 2,
+        note: wire(
+          {
+            ...book,
+            title: '服务器的书',
+            childOrder: [20, 22],
+            version: 2,
+          },
+          2,
+        ),
+      },
+    ]),
+  });
+  const saved = store.notes.find((note) => note.id === 10);
+  assert.deepEqual(saved.childOrder, [21, 20, 22]);
+  assert.equal(saved.title, '服务器的书');
+});
+
+test('a container edited during push keeps its order and acked version', async () => {
+  const book = makeNote({
+    id: 10,
+    kind: 'book',
+    parentId: null,
+    title: '书',
+    content: doc('书'),
+    childOrder: [21, 20],
+    version: 3,
+    ackedVersion: 1,
+    dirty: true,
+  });
+  const store = memoryStore([book]);
+  await runSync({
+    store,
+    getSettings: settings,
+    fetchImpl: syncFetch((body) => {
+      const note = store.notes.find((item) => item.id === 10);
+      note.version = 4;
+      note.childOrder = [20, 21];
+      return body.notes.map((item) => ({
+        id: item.id,
+        status: 'accepted',
+        version: 2,
+        note: { ...item.note, childOrder: [20, 22], version: 2 },
+      }));
+    }),
+  });
+  const saved = store.notes.find((note) => note.id === 10);
+  assert.deepEqual(saved.childOrder, [20, 21]);
+  assert.equal(saved.ackedVersion, 1);
+  assert.equal(saved.version, 4);
+  assert.equal(saved.dirty, true);
 });
 
 test('publish stops when the article is retargeted to a conflict copy', async () => {

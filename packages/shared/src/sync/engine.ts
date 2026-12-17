@@ -307,30 +307,17 @@ async function applyPushResult(
     }
   }
 
-  if (outcome.note && outcome.id === LIBRARY_NOTE_ID) {
-    await reconcileLibrary(store, wireToNote(outcome.note));
-    return true;
-  }
-
   const latest = await store.getNote(sent.id);
   if (outcome.note && latest && latest.version === sent.version) {
     await store.applyRemoteNote(wireToNote(outcome.note));
-    return true;
-  }
-  if (
-    outcome.note &&
-    latest &&
-    isContainer(latest.kind) &&
-    (outcome.status === 'accepted' || outcome.status === 'identical') &&
-    latest.version !== sent.version
-  ) {
-    await store.updateNote(latest.id, { ackedVersion: outcome.note.version });
     return true;
   }
   if (latest && latest.version === sent.version) {
     await store.markNoteClean(sent.id, sent.version);
     return true;
   }
+  // A newer local edit happened after this snapshot was sent. Keep that order
+  // and the previous acked version so the next push still diffs against it.
   return false;
 }
 
@@ -340,12 +327,15 @@ async function applyPulledNote(
   retargets: Array<{ from: NoteId; to: NoteId }>,
 ): Promise<boolean> {
   const incoming = wireToNote(raw);
-  if (incoming.id === LIBRARY_NOTE_ID) {
-    await reconcileLibrary(store, incoming);
-    return true;
-  }
   const local = await store.getNote(incoming.id);
   if (!local) {
+    await store.applyRemoteNote(incoming);
+    return true;
+  }
+  if (isContainer(local.kind) || isContainer(incoming.kind)) {
+    if (local.dirty) {
+      return false;
+    }
     await store.applyRemoteNote(incoming);
     return true;
   }
@@ -354,19 +344,11 @@ async function applyPulledNote(
     return true;
   }
   if (!local.deletedAt) {
-    if (isContainer(local.kind)) {
-      await mergeContainer(store, local, incoming);
-      return true;
-    }
     await forkNote(store, local, local.id, retargets);
     await store.applyRemoteNote(incoming);
     return true;
   }
   if (!incoming.deletedAt) {
-    if (isContainer(incoming.kind)) {
-      await store.applyRemoteNote(incoming);
-      return true;
-    }
     await forkNote(store, incoming, null, retargets);
     return true;
   }
@@ -374,28 +356,19 @@ async function applyPulledNote(
   return true;
 }
 
-async function reconcileLibrary(store: SyncStore, serverNote: Note): Promise<void> {
-  const local = await store.getNote(LIBRARY_NOTE_ID);
-  const union = unionIds(serverNote.childOrder, local?.childOrder ?? []);
-  await store.applyRemoteNote({ ...serverNote, childOrder: union });
-  if (union.length !== serverNote.childOrder.length) {
-    await store.updateNote(LIBRARY_NOTE_ID, { childOrder: union });
-  }
-}
-
 function isContainer(kind: Note['kind']): boolean {
   return kind === 'book' || kind === 'shelf' || kind === 'library';
 }
 
 async function mergeContainer(store: SyncStore, local: Note, serverNote: Note): Promise<void> {
-  const union = unionIds(serverNote.childOrder, local.childOrder);
-  await store.applyRemoteNote({ ...serverNote, childOrder: union });
+  const order = mergeChildOrder([], serverNote.childOrder, local.childOrder);
+  await store.applyRemoteNote({ ...serverNote, childOrder: order });
   const same =
-    union.length === serverNote.childOrder.length &&
-    union.every((id, index) => id === serverNote.childOrder[index]);
+    order.length === serverNote.childOrder.length &&
+    order.every((id, index) => id === serverNote.childOrder[index]);
   if (!same) {
     await store.updateNote(serverNote.id, {
-      childOrder: union,
+      childOrder: order,
       ackedVersion: serverNote.version,
     });
   }
@@ -616,17 +589,53 @@ function toPushItem(note: Note): unknown {
   };
 }
 
-function unionIds(server: NoteId[], local: NoteId[]): NoteId[] {
+/** Local order is the spine. Server-only ids are inserted beside their old neighbor. */
+function mergeChildOrder(base: NoteId[], server: NoteId[], local: NoteId[]): NoteId[] {
+  const inBase = new Set(base);
+  const inServer = new Set(server);
+  const deleted = new Set<NoteId>();
+  for (const id of inBase) {
+    if (!inServer.has(id) || !local.includes(id)) {
+      deleted.add(id);
+    }
+  }
+
   const seen = new Set<NoteId>();
-  const out: NoteId[] = [];
-  for (const id of [...server, ...local]) {
-    if (seen.has(id)) {
+  const spine: NoteId[] = [];
+  for (const id of local) {
+    if (deleted.has(id) || seen.has(id)) {
       continue;
     }
     seen.add(id);
-    out.push(id);
+    spine.push(id);
   }
-  return out;
+  for (const id of server) {
+    if (seen.has(id) || deleted.has(id) || inBase.has(id)) {
+      continue;
+    }
+    insertByNeighbor(spine, server, id);
+    seen.add(id);
+  }
+  return spine;
+}
+
+function insertByNeighbor(spine: NoteId[], server: NoteId[], id: NoteId): void {
+  const pos = server.indexOf(id);
+  for (let i = pos - 1; i >= 0; i -= 1) {
+    const at = spine.indexOf(server[i]!);
+    if (at >= 0) {
+      spine.splice(at + 1, 0, id);
+      return;
+    }
+  }
+  for (let i = pos + 1; i < server.length; i += 1) {
+    const at = spine.indexOf(server[i]!);
+    if (at >= 0) {
+      spine.splice(at, 0, id);
+      return;
+    }
+  }
+  spine.push(id);
 }
 
 function numberKeyMap(mapping: Record<string, number> | undefined): Record<number, number> {
