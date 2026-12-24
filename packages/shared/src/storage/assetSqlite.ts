@@ -66,6 +66,18 @@ export class SqliteAssetRepository {
     return rows.map(assetFromRow);
   }
 
+  async list(): Promise<Asset[]> {
+    const rows = await this.db.all<AssetRow>(
+      `SELECT ${ASSET_COLUMNS} FROM assets ORDER BY updated_at ASC`,
+    );
+    return rows.map(assetFromRow);
+  }
+
+  /** Queue every row for sync again without changing bytes metadata time or version. */
+  async markForResync(): Promise<void> {
+    await this.db.run(`UPDATE assets SET dirty = 1, acked_version = 0`);
+  }
+
   /**
    * Insert a new asset row. If `storage_key` already exists, leave ownership
    * (`note_id`) unchanged; optionally refresh size/mime when provided via a

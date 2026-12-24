@@ -154,6 +154,23 @@ test('markClean ignores a newer version and applyRemote writes tombstones', asyn
   assert.equal(tombstone.dirty, false);
 });
 
+test('markForResync queues rows without changing version or updatedAt', async () => {
+  const db = new DatabaseSync(':memory:');
+  const driver = driverFor(db);
+  await migrateDatabase(driver);
+  const notes = new SqliteNoteRepository(driver);
+  const note = await notes.create({ id: 51, title: 'A', content: emptyDoc });
+  await notes.markClean([{ id: note.id, version: note.version }]);
+  const before = await notes.get(note.id);
+  await notes.markForResync();
+  const after = await notes.get(note.id);
+  assert.equal(after.dirty, true);
+  assert.equal(after.ackedVersion, 0);
+  assert.equal(after.version, before.version);
+  assert.equal(after.updatedAt, before.updatedAt);
+  assert.equal(after.title, before.title);
+});
+
 test('applyDeviceRemap persists id changes', async () => {
   const db = new DatabaseSync(':memory:');
   const driver = driverFor(db);
@@ -294,6 +311,7 @@ test('sync without a server does nothing and a failed request leaves the cursor'
     },
     async applyRemoteNote() {},
     async markNoteClean() {},
+    async markForResync() {},
     async remapDevices() {},
     async listDirtyAssets() {
       return [];

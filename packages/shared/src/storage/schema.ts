@@ -6,6 +6,7 @@ export const KV_SYNC_CURSOR = 'syncCursor';
 export const KV_ASSET_SYNC_CURSOR = 'assetSyncCursor';
 export const KV_INSTALL_ID = 'installId';
 export const KV_SYNC_ORIGIN = 'syncOrigin';
+export const KV_SYNC_EPOCH = 'syncEpoch';
 /** Pending reserve-refill keys, JSON string array. */
 export const KV_SYNC_ALLOCATE = 'syncAllocate';
 /** @deprecated Migrated into library note childOrder in schema v3. */

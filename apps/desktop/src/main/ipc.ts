@@ -42,6 +42,10 @@ export function registerDbIpc(): void {
   ipcMain.handle('kv:read', (_event, key: string) => dbApi.kv.read(key));
   ipcMain.handle('kv:write', (_event, key: string, value: string) => dbApi.kv.write(key, value));
   ipcMain.handle('sync:remap', (_event, mapping: Record<number, number>) => dbApi.remapDevices(mapping));
+  ipcMain.handle('sync:markForResync', async () => {
+    await dbApi.notes.markForResync();
+    await dbApi.assets.markForResync();
+  });
 
   ipcMain.handle('assets:save', (_event, bytes: ArrayBuffer, noteId: NoteId) =>
     saveAssetBytes(bytes, noteId),

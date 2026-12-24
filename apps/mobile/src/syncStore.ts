@@ -41,6 +41,10 @@ export async function createMobileSyncStore(): Promise<SyncStore> {
     updateNote: (id: NoteId, patch: UpdateNoteInput) => backend.notes.update(id, patch),
     applyRemoteNote: (note: Note) => backend.notes.applyRemote(note),
     markNoteClean: (id, version) => backend.notes.markClean([{ id, version }]),
+    markForResync: async () => {
+      await backend.notes.markForResync();
+      await backend.assets.markForResync();
+    },
     remapDevices: async (mapping) => {
       await applyDeviceRemap(backend.driver, mapping);
     },

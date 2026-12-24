@@ -23,6 +23,7 @@ export {
   KV_ASSET_SYNC_CURSOR,
   KV_INSTALL_ID,
   KV_SYNC_ORIGIN,
+  KV_SYNC_EPOCH,
   KV_SYNC_ALLOCATE,
   KV_SHELF_ORDER,
 } from './storage/schema.js';

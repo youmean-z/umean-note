@@ -42,6 +42,7 @@ const umeanNote = {
   sync: {
     remap: (mapping: Record<number, number>): Promise<Record<number, number>> =>
       ipcRenderer.invoke('sync:remap', mapping),
+    markForResync: (): Promise<void> => ipcRenderer.invoke('sync:markForResync'),
   },
   assets: {
     save: (bytes: ArrayBuffer, noteId: NoteId): Promise<string> =>

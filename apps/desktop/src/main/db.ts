@@ -81,6 +81,7 @@ export const dbApi = {
     remove: (id: NoteId) => requireNotes().remove(id),
     listDirty: () => requireNotes().listDirty(),
     markClean: (entries: Array<{ id: NoteId; version: number }>) => requireNotes().markClean(entries),
+    markForResync: () => requireNotes().markForResync(),
     applyRemote: (note: Note) => requireNotes().applyRemote(note),
     listByTag: (tag: string) => requireNotes().listByTag(tag),
     tagCounts: () => requireNotes().tagCounts(),
@@ -93,6 +94,7 @@ export const dbApi = {
     listDirty: () => requireAssets().listDirty(),
     markClean: (entries: Array<{ storageKey: string; version: number }>) =>
       requireAssets().markClean(entries),
+    markForResync: () => requireAssets().markForResync(),
     applyRemote: (asset: Asset) => requireAssets().applyRemote(asset),
     hardDelete: (storageKey: string) => requireAssets().hardDelete(storageKey),
   },

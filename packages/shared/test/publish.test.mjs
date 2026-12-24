@@ -50,6 +50,7 @@ function storeWith(current) {
     },
     async applyRemoteNote() {},
     async markNoteClean() {},
+    async markForResync() {},
     async remapDevices() {},
     async listDirtyAssets() {
       return [];
@@ -102,6 +103,9 @@ test('publish waits for sync and sends the chosen category', async () => {
       if (String(url).endsWith('/api/sync/blog/categories')) {
         return jsonResponse(200, { categories: [{ id: 7, name: '随笔', sortOrder: 0 }] });
       }
+      if (String(url).includes('/api/sync/state')) {
+        return jsonResponse(200, { syncEpoch: 'epoch-1', noteMaxSeq: 1000, assetMaxSeq: 1000 });
+      }
       if (String(url).includes('/api/sync/pull')) {
         return jsonResponse(200, { notes: [], noteCursor: 0, assets: [], assetCursor: 0 });
       }
@@ -139,6 +143,9 @@ test('a book that already has a post skips the category picker', async () => {
       }
       if (String(url).includes('/api/sync/posts?bookId=')) {
         return jsonResponse(200, { posts: [{ noteId: 20, updatedAt: '2020-01-01T00:00:00Z' }] });
+      }
+      if (String(url).includes('/api/sync/state')) {
+        return jsonResponse(200, { syncEpoch: 'epoch-1', noteMaxSeq: 1000, assetMaxSeq: 1000 });
       }
       if (String(url).includes('/api/sync/pull')) {
         return jsonResponse(200, { notes: [], noteCursor: 0, assets: [], assetCursor: 0 });

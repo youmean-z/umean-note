@@ -8,6 +8,7 @@ import {
   KV_INSTALL_ID,
   KV_SYNC_ALLOCATE,
   KV_SYNC_CURSOR,
+  KV_SYNC_EPOCH,
   KV_SYNC_ORIGIN,
 } from '../storage/schema.js';
 import type { IdGeneratorState } from '../id/store.js';
@@ -44,6 +45,8 @@ export interface SyncStore {
   updateNote(id: NoteId, patch: UpdateNoteInput): Promise<Note>;
   applyRemoteNote(note: Note): Promise<void>;
   markNoteClean(id: NoteId, version: number): Promise<void>;
+  /** Mark every note and asset dirty and clear acked versions. Does not change updatedAt or version. */
+  markForResync(): Promise<void>;
   remapDevices(mapping: Record<number, number>): Promise<void>;
   listDirtyAssets(): Promise<Asset[]>;
   getAsset(storageKey: string): Promise<Asset | null>;
@@ -139,7 +142,8 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
     const installId = await ensureInstallId(store);
 
     const bound = await store.readKv(KV_SYNC_ORIGIN);
-    if (bound !== origin) {
+    const originChanged = bound !== origin;
+    if (originChanged) {
       const notes = await store.listNotes();
       const deviceIds = deviceIdsInUse(getIdGenerator().getState(), notes);
       const claim = await postJSON<ClaimResponse>(fetchImpl, origin, apiKey, '/api/sync/devices/claim', {
@@ -152,13 +156,37 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
         await store.remapDevices(mapping);
         getIdGenerator().applyDeviceMapping(mapping);
       }
-      await store.writeKv(KV_SYNC_ORIGIN, origin);
-      await store.writeKv(KV_SYNC_CURSOR, '0');
-      await store.writeKv(KV_ASSET_SYNC_CURSOR, '0');
       result.changed = true;
     }
 
     await refillPool(fetchImpl, origin, apiKey, installId, store);
+
+    const state = await getJSON<{ syncEpoch?: string; noteMaxSeq?: number; assetMaxSeq?: number }>(
+      fetchImpl,
+      origin,
+      apiKey,
+      '/api/sync/state',
+    );
+    const remoteEpoch = typeof state.syncEpoch === 'string' ? state.syncEpoch.trim() : '';
+    if (!remoteEpoch) {
+      throw new Error('sync state missing epoch');
+    }
+    const noteMaxSeq = Number(state.noteMaxSeq) || 0;
+    const assetMaxSeq = Number(state.assetMaxSeq) || 0;
+    const localEpoch = (await store.readKv(KV_SYNC_EPOCH)) ?? '';
+    const noteCursorBefore = Number((await store.readKv(KV_SYNC_CURSOR)) ?? '0') || 0;
+    const assetCursorBefore = Number((await store.readKv(KV_ASSET_SYNC_CURSOR)) ?? '0') || 0;
+    const historyBroken =
+      originChanged ||
+      localEpoch === 'pending' ||
+      (localEpoch !== '' && localEpoch !== remoteEpoch) ||
+      noteCursorBefore > noteMaxSeq ||
+      assetCursorBefore > assetMaxSeq;
+    if (historyBroken) {
+      await store.markForResync();
+      await store.writeKv(KV_SYNC_EPOCH, 'pending');
+      result.changed = true;
+    }
 
     const dirty = (await store.listNotes()).filter((note) => note.dirty);
     for (let index = 0; index < dirty.length; index += BATCH) {
@@ -168,7 +196,7 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
         origin,
         apiKey,
         '/api/sync/push',
-        { notes: batch.map(toPushItem) },
+        { notes: batch.map(toPushItem), recover: historyBroken },
       );
       for (let itemIndex = 0; itemIndex < batch.length; itemIndex += 1) {
         const sent = batch[itemIndex]!;
@@ -176,15 +204,22 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
         if (!outcome) {
           continue;
         }
-        const changed = await applyPushResult(store, sent, outcome, result.retargets, options.persistCurrent);
+        const changed = await applyPushResult(
+          store,
+          sent,
+          outcome,
+          result.retargets,
+          options.persistCurrent,
+          historyBroken,
+        );
         result.changed = result.changed || changed;
       }
     }
 
-    await pushAssets(fetchImpl, origin, apiKey, store, result);
+    await pushAssets(fetchImpl, origin, apiKey, store, result, historyBroken);
 
-    const noteCursor = Number((await store.readKv(KV_SYNC_CURSOR)) ?? '0') || 0;
-    const assetCursor = Number((await store.readKv(KV_ASSET_SYNC_CURSOR)) ?? '0') || 0;
+    const noteCursor = historyBroken ? 0 : noteCursorBefore;
+    const assetCursor = historyBroken ? 0 : assetCursorBefore;
     const pulled = await getJSON<{
       notes: Array<{ seq: number; note: WireNote }>;
       noteCursor: number;
@@ -208,6 +243,8 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
       result.changed = result.changed || changed;
     }
     await store.writeKv(KV_ASSET_SYNC_CURSOR, String(pulled.assetCursor ?? assetCursor));
+    await store.writeKv(KV_SYNC_ORIGIN, origin);
+    await store.writeKv(KV_SYNC_EPOCH, remoteEpoch);
     return result;
   } catch {
     return { ...result, ok: false };
@@ -275,7 +312,21 @@ async function applyPushResult(
   outcome: PushResult,
   retargets: Array<{ from: NoteId; to: NoteId }>,
   persistCurrent?: () => Promise<void>,
+  recover = false,
 ): Promise<boolean> {
+  if (recover) {
+    const latest = await store.getNote(sent.id);
+    if (outcome.note && latest && latest.version === sent.version) {
+      await store.applyRemoteNote(wireToNote(outcome.note));
+      return true;
+    }
+    if (latest && latest.version === sent.version) {
+      await store.markNoteClean(sent.id, sent.version);
+      return true;
+    }
+    return false;
+  }
+
   if (outcome.status === 'conflict') {
     await persistCurrent?.();
     const latest = (await store.getNote(sent.id)) ?? sent;
@@ -442,6 +493,7 @@ async function pushAssets(
   apiKey: string,
   store: SyncStore,
   result: SyncRunResult,
+  recover = false,
 ): Promise<void> {
   const dirty = await store.listDirtyAssets();
   for (const asset of dirty) {
@@ -458,6 +510,7 @@ async function pushAssets(
         'X-Updated-At': asset.updatedAt,
         ...(asset.ackedVersion > 0 ? { 'X-Base-Version': String(asset.ackedVersion) } : {}),
         ...(asset.deletedAt ? { 'X-Deleted-At': asset.deletedAt } : {}),
+        ...(recover ? { 'X-Recover': '1' } : {}),
       },
       body: bytes,
     });
@@ -465,7 +518,7 @@ async function pushAssets(
       throw new Error('asset push failed');
     }
     const outcome = (await response.json()) as { status: string; meta?: WireAsset };
-    if (outcome.status === 'conflict' && !asset.deletedAt && bytes.length > 0) {
+    if (!recover && outcome.status === 'conflict' && !asset.deletedAt && bytes.length > 0) {
       await rewriteAssetKey(store, asset, bytes);
       result.changed = true;
       continue;

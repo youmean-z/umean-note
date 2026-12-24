@@ -129,6 +129,13 @@ export class MemoryNoteRepository implements NoteRepository {
       .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
   }
 
+  /** Queue every row for sync again without changing content, version, or updatedAt. */
+  async markForResync(): Promise<void> {
+    for (const [id, note] of this.notes) {
+      this.notes.set(id, { ...note, dirty: true, ackedVersion: 0 });
+    }
+  }
+
   async markClean(entries: Array<{ id: NoteId; version: number }>): Promise<void> {
     for (const entry of entries) {
       const note = this.notes.get(entry.id);

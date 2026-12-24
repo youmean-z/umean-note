@@ -115,6 +115,12 @@ function memoryStore(seed) {
         note.ackedVersion = version;
       }
     },
+    async markForResync() {
+      for (const note of notes) {
+        note.dirty = true;
+        note.ackedVersion = 0;
+      }
+    },
     async remapDevices() {},
     async listDirtyAssets() {
       return [];
@@ -168,6 +174,9 @@ function syncFetch(onPush) {
     if (path.endsWith('/api/sync/push')) {
       const body = JSON.parse(String(init?.body));
       return jsonResponse(200, { results: onPush(body) });
+    }
+    if (path.includes('/api/sync/state')) {
+      return jsonResponse(200, { syncEpoch: 'epoch-1', noteMaxSeq: 1000, assetMaxSeq: 1000 });
     }
     if (path.includes('/api/sync/pull')) {
       return jsonResponse(200, { notes: [], noteCursor: 0, assets: [], assetCursor: 0 });
@@ -451,4 +460,156 @@ test('publish stops when the article is retargeted to a conflict copy', async ()
     (error) => error instanceof PublishRequestError && error.code === 'conflict',
   );
   assert.equal(calls.some((url) => url.endsWith('/api/sync/posts/publish')), false);
+});
+
+async function recoverStore(seed, kvEntries) {
+  const store = memoryStore(seed);
+  for (const [key, value] of kvEntries) {
+    await store.writeKv(key, value);
+  }
+  return store;
+}
+
+test('a cursor past the server history requeues clean notes and does not fork', async () => {
+  const article = makeNote({
+    id: 20,
+    kind: 'note',
+    parentId: 10,
+    title: '本地',
+    content: doc('本地'),
+    version: 4,
+    ackedVersion: 4,
+    dirty: false,
+    updatedAt: '2020-01-04T00:00:00.000Z',
+  });
+  const store = await recoverStore([article], [
+    ['syncCursor', '17'],
+    ['assetSyncCursor', '3'],
+    ['syncEpoch', 'epoch-old'],
+  ]);
+  const pushes = [];
+  await runSync({
+    store,
+    getSettings: settings,
+    fetchImpl: async (url, init) => {
+      const path = String(url);
+      if (path.includes('/api/sync/state')) {
+        return jsonResponse(200, { syncEpoch: 'epoch-new', noteMaxSeq: 9, assetMaxSeq: 3 });
+      }
+      if (path.endsWith('/api/sync/push')) {
+        const body = JSON.parse(String(init?.body));
+        pushes.push(body);
+        return jsonResponse(200, {
+          results: body.notes.map((item) => ({
+            id: item.id,
+            status: 'accepted',
+            version: item.version,
+            note: item.note,
+          })),
+        });
+      }
+      if (path.includes('/api/sync/pull')) {
+        return jsonResponse(200, { notes: [], noteCursor: 9, assets: [], assetCursor: 3 });
+      }
+      return jsonResponse(200, {});
+    },
+  });
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0].recover, true);
+  assert.equal(pushes[0].notes[0].baseVersion, null);
+  assert.equal(store.notes.length, 1);
+  assert.equal(store.notes[0].title, '本地');
+  assert.equal(store.notes[0].updatedAt, '2020-01-04T00:00:00.000Z');
+  assert.equal(store.notes[0].version, 4);
+  assert.equal(store.notes[0].dirty, false);
+});
+
+test('the first saved epoch does not requeue a clean note', async () => {
+  const article = makeNote({
+    id: 20,
+    kind: 'note',
+    parentId: 10,
+    title: '本地',
+    content: doc('本地'),
+    version: 2,
+    ackedVersion: 2,
+    dirty: false,
+  });
+  const store = await recoverStore([article], [
+    ['syncCursor', '4'],
+    ['assetSyncCursor', '1'],
+  ]);
+  let pushed = false;
+  await runSync({
+    store,
+    getSettings: settings,
+    fetchImpl: async (url) => {
+      const path = String(url);
+      if (path.includes('/api/sync/state')) {
+        return jsonResponse(200, { syncEpoch: 'epoch-1', noteMaxSeq: 9, assetMaxSeq: 3 });
+      }
+      if (path.endsWith('/api/sync/push')) {
+        pushed = true;
+        return jsonResponse(200, { results: [] });
+      }
+      if (path.includes('/api/sync/pull')) {
+        return jsonResponse(200, { notes: [], noteCursor: 4, assets: [], assetCursor: 1 });
+      }
+      return jsonResponse(200, {});
+    },
+  });
+  assert.equal(pushed, false);
+  assert.equal(store.notes[0].dirty, false);
+  assert.equal(store.notes[0].ackedVersion, 2);
+});
+
+test('changing the server requeues a clean note', async () => {
+  const article = makeNote({
+    id: 20,
+    kind: 'note',
+    parentId: 10,
+    title: '本地',
+    content: doc('本地'),
+    version: 2,
+    ackedVersion: 2,
+    dirty: false,
+  });
+  const store = await recoverStore([article], [
+    ['syncOrigin', 'https://old.example'],
+    ['syncEpoch', 'epoch-old'],
+    ['syncCursor', '4'],
+  ]);
+  const pushes = [];
+  await runSync({
+    store,
+    getSettings: settings,
+    fetchImpl: async (url, init) => {
+      const path = String(url);
+      if (path.includes('/api/sync/devices/')) {
+        return jsonResponse(200, { mapping: {}, allocated: {}, retired: [] });
+      }
+      if (path.includes('/api/sync/state')) {
+        return jsonResponse(200, { syncEpoch: 'epoch-new', noteMaxSeq: 1, assetMaxSeq: 0 });
+      }
+      if (path.endsWith('/api/sync/push')) {
+        const body = JSON.parse(String(init?.body));
+        pushes.push(body);
+        return jsonResponse(200, {
+          results: body.notes.map((item) => ({
+            id: item.id,
+            status: 'accepted',
+            version: item.version,
+            note: item.note,
+          })),
+        });
+      }
+      if (path.includes('/api/sync/pull')) {
+        return jsonResponse(200, { notes: [], noteCursor: 1, assets: [], assetCursor: 0 });
+      }
+      return jsonResponse(200, {});
+    },
+  });
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0].recover, true);
+  assert.equal(store.notes[0].dirty, false);
 });

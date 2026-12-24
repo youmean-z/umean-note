@@ -37,6 +37,7 @@ export interface UmeanNoteBridge {
   };
   sync: {
     remap(mapping: Record<number, number>): Promise<Record<number, number>>;
+    markForResync(): Promise<void>;
   };
   assets: {
     /** Persist compressed JPEG bytes; returns relative key `YYYY/MM/DD/<id>.jpg`. */

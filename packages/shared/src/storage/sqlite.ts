@@ -209,6 +209,11 @@ export class SqliteNoteRepository implements NoteRepository {
     return rows.map(noteFromRow);
   }
 
+  /** Queue every row for sync again without changing content, version, or updatedAt. */
+  async markForResync(): Promise<void> {
+    await this.db.run(`UPDATE notes SET dirty = 1, acked_version = 0`);
+  }
+
   async markClean(entries: Array<{ id: NoteId; version: number }>): Promise<void> {
     for (const entry of entries) {
       await this.db.run(

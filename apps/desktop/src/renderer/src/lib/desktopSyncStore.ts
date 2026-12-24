@@ -22,6 +22,7 @@ export function createDesktopSyncStore(): SyncStore | null {
     updateNote: (id: NoteId, patch: UpdateNoteInput) => bridge.notes.update(id, patch),
     applyRemoteNote: (note: Note) => bridge.notes.applyRemote(note),
     markNoteClean: (id, version) => bridge.notes.markClean([{ id, version }]),
+    markForResync: () => bridge.sync.markForResync(),
     remapDevices: async (mapping) => {
       await bridge.sync.remap(mapping);
     },
