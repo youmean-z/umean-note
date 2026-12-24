@@ -92,6 +92,7 @@ export const dbApi = {
     get: (storageKey: string) => requireAssets().get(storageKey),
     listByNote: (noteId: NoteId) => requireAssets().listByNote(noteId),
     listDirty: () => requireAssets().listDirty(),
+    list: () => requireAssets().list(),
     markClean: (entries: Array<{ storageKey: string; version: number }>) =>
       requireAssets().markClean(entries),
     markForResync: () => requireAssets().markForResync(),

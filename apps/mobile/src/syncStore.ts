@@ -49,6 +49,7 @@ export async function createMobileSyncStore(): Promise<SyncStore> {
       await applyDeviceRemap(backend.driver, mapping);
     },
     listDirtyAssets: () => backend.assets.listDirty(),
+    listAssets: () => backend.assets.list(),
     getAsset: (storageKey) => backend.assets.get(storageKey),
     applyRemoteAsset: (asset: Asset) => backend.assets.applyRemote(asset),
     markAssetClean: (storageKey, version) =>

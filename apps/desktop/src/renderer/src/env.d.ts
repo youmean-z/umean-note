@@ -44,6 +44,7 @@ export interface UmeanNoteBridge {
     save(bytes: ArrayBuffer, noteId: NoteId): Promise<string>;
     get(storageKey: string): Promise<Asset | null>;
     listDirty(): Promise<Asset[]>;
+    list(): Promise<Asset[]>;
     applyRemote(asset: Asset): Promise<void>;
     markClean(entries: Array<{ storageKey: string; version: number }>): Promise<void>;
     read(storageKey: string): Promise<ArrayBuffer | null>;

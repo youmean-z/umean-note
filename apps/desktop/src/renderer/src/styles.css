@@ -911,6 +911,25 @@ body {
   z-index: 20;
 }
 
+.sync-catchup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+}
+
+.sync-catchup-card {
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 18px 28px;
+  font-size: 15px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.24);
+}
+
 .modal {
   width: min(420px, calc(100% - 32px));
   max-height: min(70vh, 560px);

@@ -14,6 +14,7 @@ type UseMobileEditorOptions = {
   service: NoteService | null;
   activeId: NoteId | null;
   enabled: boolean;
+  imageEpoch?: number;
   onSaved?: () => Promise<unknown> | unknown;
 };
 
@@ -22,11 +23,13 @@ export function useMobileEditor({
   service,
   activeId,
   enabled,
+  imageEpoch = 0,
   onSaved,
 }: UseMobileEditorOptions) {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeIdRef = useRef<NoteId | null>(null);
   const hydratingRef = useRef(false);
+  const dirtyRef = useRef(false);
   const serviceRef = useRef(service);
   const onSavedRef = useRef(onSaved);
 
@@ -56,6 +59,7 @@ export function useMobileEditor({
         return;
       }
       await svc.saveContent(id, persisted, titleFromContent(persisted));
+      dirtyRef.current = false;
       await onSavedRef.current?.();
     } catch {
       /* WebView may not be ready yet */
@@ -66,6 +70,7 @@ export function useMobileEditor({
     if (hydratingRef.current || !enabled || !activeIdRef.current) {
       return;
     }
+    dirtyRef.current = true;
     cancelPendingSave();
     saveTimer.current = setTimeout(() => {
       void persistCurrent();
@@ -78,6 +83,9 @@ export function useMobileEditor({
     }
     let cancelled = false;
     void (async () => {
+      if (imageEpoch > 0 && dirtyRef.current) {
+        return;
+      }
       hydratingRef.current = true;
       cancelPendingSave();
       try {
@@ -91,6 +99,7 @@ export function useMobileEditor({
           return;
         }
         editor.setContent(display);
+        dirtyRef.current = false;
       } finally {
         // Allow bridge to apply content before treating updates as dirty.
         setTimeout(() => {
@@ -104,7 +113,7 @@ export function useMobileEditor({
       cancelled = true;
       hydratingRef.current = false;
     };
-  }, [activeId, cancelPendingSave, editor, enabled, service]);
+  }, [activeId, cancelPendingSave, editor, enabled, service, imageEpoch]);
 
   return {
     persistCurrent,

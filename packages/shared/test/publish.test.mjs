@@ -55,6 +55,9 @@ function storeWith(current) {
     async listDirtyAssets() {
       return [];
     },
+    async listAssets() {
+      return [];
+    },
     async getAsset() {
       return null;
     },

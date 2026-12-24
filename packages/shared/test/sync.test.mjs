@@ -316,6 +316,9 @@ test('sync without a server does nothing and a failed request leaves the cursor'
     async listDirtyAssets() {
       return [];
     },
+    async listAssets() {
+      return [];
+    },
     async getAsset() {
       return null;
     },

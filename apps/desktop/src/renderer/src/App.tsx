@@ -61,6 +61,8 @@ export function App() {
   const [bookPostsToken, setBookPostsToken] = useState(0);
   const [categories, setCategories] = useState<BlogCategory[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [catchUp, setCatchUp] = useState(false);
+  const [imageEpoch, setImageEpoch] = useState(0);
   const categoryWait = useRef<{ resolve: (id: number | null) => void } | null>(null);
 
   const chooseCategory = (list: BlogCategory[]) =>
@@ -190,6 +192,7 @@ export function App() {
     headingMode: library.headingMode,
     codeBlockLanguages,
     readOnly,
+    imageEpoch,
     onSaved: async () => {
       await library.refresh();
       syncKick.current();
@@ -217,6 +220,13 @@ export function App() {
       },
       onChanged: () => {
         void libraryRef.current.refresh();
+        setImageEpoch((value) => value + 1);
+      },
+      onCatchUp: (active) => {
+        setCatchUp(active);
+      },
+      onCatchUpFailed: () => {
+        setNotice('同步未完成，可先编辑本地笔记');
       },
     });
     syncKick.current = handle.kick;
@@ -401,6 +411,12 @@ export function App() {
         />
       ) : null}
       {notice ? <NoticeDialog message={notice} onClose={() => setNotice(null)} /> : null}
+
+      {catchUp ? (
+        <div className="sync-catchup-overlay" role="status" aria-live="polite">
+          <div className="sync-catchup-card">正在同步</div>
+        </div>
+      ) : null}
 
       <PromptHost />
     </div>

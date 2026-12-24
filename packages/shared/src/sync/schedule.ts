@@ -13,6 +13,7 @@ const KICK_MS = 4_000;
 export type SilentSyncOptions = RunSyncOptions & {
   onRetarget?: (from: number, to: number) => void;
   onChanged?: () => void;
+  onCatchUpFailed?: () => void;
 };
 
 /** Background sync. Failures stay inside the loop; nothing is shown to the user. */
@@ -45,12 +46,13 @@ export function startSilentSync(options: SilentSyncOptions): {
       return;
     }
     running = true;
-    let outcome: SyncRunResult = { ok: false, skipped: false, changed: false, retargets: [] };
+    let outcome: SyncRunResult = { ok: false, skipped: false, changed: false, catchUp: false, retargets: [] };
     try {
       await options.persistCurrent?.();
       outcome = await runSync(options);
     } catch {
-      outcome = { ok: false, skipped: false, changed: false, retargets: [] };
+      outcome = { ok: false, skipped: false, changed: false, catchUp: false, retargets: [] };
+      options.onCatchUp?.(false);
     } finally {
       running = false;
     }
@@ -64,11 +66,14 @@ export function startSilentSync(options: SilentSyncOptions): {
       }
     } else {
       delay = Math.min(FAIL_MAX_MS, Math.max(FAIL_MIN_MS, delay * 2));
+      if (outcome.catchUp) {
+        options.onCatchUpFailed?.();
+      }
     }
     schedule(delay);
   };
 
-  schedule(KICK_MS);
+  void tick();
 
   return {
     stop: () => {

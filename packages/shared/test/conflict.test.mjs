@@ -125,6 +125,9 @@ function memoryStore(seed) {
     async listDirtyAssets() {
       return [];
     },
+    async listAssets() {
+      return [];
+    },
     async getAsset() {
       return null;
     },

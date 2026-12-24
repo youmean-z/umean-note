@@ -23,6 +23,7 @@ type UseNoteEditorOptions = {
   codeBlockLanguages: string[];
   /** 全局只读；切换时不重建编辑器 */
   readOnly: boolean;
+  imageEpoch?: number;
   onSaved: () => Promise<unknown>;
   onRequestInsertSnippet: () => void;
 };
@@ -36,6 +37,7 @@ export function useNoteEditor({
   headingMode,
   codeBlockLanguages,
   readOnly,
+  imageEpoch = 0,
   onSaved,
   onRequestInsertSnippet,
 }: UseNoteEditorOptions) {
@@ -280,6 +282,10 @@ export function useNoteEditor({
         }
         return;
       }
+      if (imageEpoch > 0 && core.isDirty()) {
+        hydratingRef.current = false;
+        return;
+      }
       hydratingRef.current = true;
       core.setJSON(contentToDisplayAssets(note.content));
       hydratingRef.current = false;
@@ -288,7 +294,7 @@ export function useNoteEditor({
     return () => {
       cancelled = true;
     };
-  }, [activeId, codeBlockLanguages, ready, setActiveId, workspace, headingMode, service]);
+  }, [activeId, codeBlockLanguages, ready, setActiveId, workspace, headingMode, service, imageEpoch]);
 
   return { hostRef, persistCurrent, cancelPendingSave, insertSnippet, restoreInsertCaret };
 }

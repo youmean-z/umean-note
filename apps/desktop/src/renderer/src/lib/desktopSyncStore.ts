@@ -27,6 +27,7 @@ export function createDesktopSyncStore(): SyncStore | null {
       await bridge.sync.remap(mapping);
     },
     listDirtyAssets: () => bridge.assets.listDirty(),
+    listAssets: () => bridge.assets.list(),
     getAsset: (storageKey) => bridge.assets.get(storageKey),
     applyRemoteAsset: (asset: Asset) => bridge.assets.applyRemote(asset),
     markAssetClean: (storageKey, version) =>

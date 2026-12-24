@@ -49,6 +49,7 @@ export interface SyncStore {
   markForResync(): Promise<void>;
   remapDevices(mapping: Record<number, number>): Promise<void>;
   listDirtyAssets(): Promise<Asset[]>;
+  listAssets(): Promise<Asset[]>;
   getAsset(storageKey: string): Promise<Asset | null>;
   applyRemoteAsset(asset: Asset): Promise<void>;
   markAssetClean(storageKey: string, version: number): Promise<void>;
@@ -61,6 +62,7 @@ export type SyncRunResult = {
   ok: boolean;
   skipped: boolean;
   changed: boolean;
+  catchUp: boolean;
   retargets: Array<{ from: NoteId; to: NoteId }>;
 };
 
@@ -69,6 +71,7 @@ export type RunSyncOptions = {
   store: SyncStore;
   persistCurrent?: () => Promise<void>;
   fetchImpl?: SyncFetch;
+  onCatchUp?: (active: boolean) => void;
 };
 
 type WireNote = {
@@ -128,7 +131,8 @@ export function deviceIdsInUse(state: IdGeneratorState, notes: Note[]): number[]
 }
 
 export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
-  const result: SyncRunResult = { ok: true, skipped: false, changed: false, retargets: [] };
+  const result: SyncRunResult = { ok: true, skipped: false, changed: false, catchUp: false, retargets: [] };
+  let catchUpActive = false;
   try {
     const settings = await options.getSettings();
     const origin = normalizeSyncOrigin(settings.serverUrl);
@@ -183,6 +187,10 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
       noteCursorBefore > noteMaxSeq ||
       assetCursorBefore > assetMaxSeq;
     if (historyBroken) {
+      result.catchUp = true;
+      catchUpActive = true;
+      options.onCatchUp?.(true);
+      await options.persistCurrent?.();
       await store.markForResync();
       await store.writeKv(KV_SYNC_EPOCH, 'pending');
       result.changed = true;
@@ -218,36 +226,76 @@ export async function runSync(options: RunSyncOptions): Promise<SyncRunResult> {
 
     await pushAssets(fetchImpl, origin, apiKey, store, result, historyBroken);
 
-    const noteCursor = historyBroken ? 0 : noteCursorBefore;
-    const assetCursor = historyBroken ? 0 : assetCursorBefore;
-    const pulled = await getJSON<{
-      notes: Array<{ seq: number; note: WireNote }>;
-      noteCursor: number;
-      assets: Array<{ seq: number; meta: WireAsset }>;
-      assetCursor: number;
-    }>(
-      fetchImpl,
-      origin,
-      apiKey,
-      `/api/sync/pull?after=${noteCursor}&assetAfter=${assetCursor}&limit=100`,
-    );
+    let noteCursor = historyBroken ? 0 : noteCursorBefore;
+    let assetCursor = historyBroken ? 0 : assetCursorBefore;
+    const downloadAssets = !historyBroken;
 
-    for (const change of pulled.notes ?? []) {
-      const changed = await applyPulledNote(store, change.note, result.retargets);
-      result.changed = result.changed || changed;
-    }
-    await store.writeKv(KV_SYNC_CURSOR, String(pulled.noteCursor ?? noteCursor));
+    const pullOnce = async (): Promise<boolean> => {
+      const pulled = await getJSON<{
+        notes: Array<{ seq: number; note: WireNote }>;
+        noteCursor: number;
+        assets: Array<{ seq: number; meta: WireAsset }>;
+        assetCursor: number;
+      }>(
+        fetchImpl,
+        origin,
+        apiKey,
+        `/api/sync/pull?after=${noteCursor}&assetAfter=${assetCursor}&limit=100`,
+      );
 
-    for (const change of pulled.assets ?? []) {
-      const changed = await applyPulledAsset(fetchImpl, origin, apiKey, store, change.meta);
-      result.changed = result.changed || changed;
+      for (const change of pulled.notes ?? []) {
+        const changed = await applyPulledNote(store, change.note, result.retargets);
+        result.changed = result.changed || changed;
+      }
+      const nextNoteCursor = pulled.noteCursor ?? noteCursor;
+      await store.writeKv(KV_SYNC_CURSOR, String(nextNoteCursor));
+
+      for (const change of pulled.assets ?? []) {
+        const changed = await applyPulledAsset(
+          fetchImpl,
+          origin,
+          apiKey,
+          store,
+          change.meta,
+          downloadAssets,
+        );
+        result.changed = result.changed || changed;
+      }
+      const nextAssetCursor = pulled.assetCursor ?? assetCursor;
+      await store.writeKv(KV_ASSET_SYNC_CURSOR, String(nextAssetCursor));
+
+      const advanced = nextNoteCursor > noteCursor || nextAssetCursor > assetCursor;
+      noteCursor = nextNoteCursor;
+      assetCursor = nextAssetCursor;
+      return advanced;
+    };
+
+    if (historyBroken) {
+      while (noteCursor < noteMaxSeq) {
+        const advanced = await pullOnce();
+        if (!advanced) {
+          break;
+        }
+      }
+    } else {
+      await pullOnce();
     }
-    await store.writeKv(KV_ASSET_SYNC_CURSOR, String(pulled.assetCursor ?? assetCursor));
+
     await store.writeKv(KV_SYNC_ORIGIN, origin);
     await store.writeKv(KV_SYNC_EPOCH, remoteEpoch);
+    if (catchUpActive) {
+      catchUpActive = false;
+      options.onCatchUp?.(false);
+    }
+    const assetsChanged = await downloadMissingAssets(fetchImpl, origin, apiKey, store);
+    result.changed = result.changed || assetsChanged;
     return result;
   } catch {
     return { ...result, ok: false };
+  } finally {
+    if (catchUpActive) {
+      options.onCatchUp?.(false);
+    }
   }
 }
 
@@ -563,9 +611,10 @@ async function applyPulledAsset(
   apiKey: string,
   store: SyncStore,
   meta: WireAsset,
+  download = true,
 ): Promise<boolean> {
   const incoming = wireToAsset(meta);
-  if (!incoming.deletedAt && meta.sha256) {
+  if (download && !incoming.deletedAt && meta.sha256) {
     const local = await store.readAssetBytes(meta.storageKey);
     const localHash = local ? sha256Hex(local) : '';
     const row = await store.getAsset(meta.storageKey);
@@ -584,6 +633,40 @@ async function applyPulledAsset(
   }
   await store.applyRemoteAsset(incoming);
   return true;
+}
+
+async function downloadMissingAssets(
+  fetchImpl: SyncFetch,
+  origin: string,
+  apiKey: string,
+  store: SyncStore,
+): Promise<boolean> {
+  let changed = false;
+  const assets = await store.listAssets();
+  for (const asset of assets) {
+    if (asset.deletedAt) {
+      continue;
+    }
+    const local = await store.readAssetBytes(asset.storageKey);
+    if (local && (asset.size <= 0 || local.byteLength === asset.size)) {
+      continue;
+    }
+    try {
+      const response = await fetchImpl(`${origin}/api/sync/assets/${asset.storageKey}`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!response.ok) {
+        continue;
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      await store.writeAssetFile(asset.storageKey, bytes, asset.noteId);
+      await store.applyRemoteAsset(asset);
+      changed = true;
+    } catch {
+      /* keep the placeholder; a later cycle can retry */
+    }
+  }
+  return changed;
 }
 
 function wireToAsset(meta: WireAsset): Asset {

@@ -49,6 +49,7 @@ const umeanNote = {
       ipcRenderer.invoke('assets:save', bytes, noteId),
     get: (storageKey: string): Promise<Asset | null> => ipcRenderer.invoke('assets:get', storageKey),
     listDirty: (): Promise<Asset[]> => ipcRenderer.invoke('assets:listDirty'),
+    list: (): Promise<Asset[]> => ipcRenderer.invoke('assets:list'),
     applyRemote: (asset: Asset): Promise<void> => ipcRenderer.invoke('assets:applyRemote', asset),
     markClean: (entries: Array<{ storageKey: string; version: number }>): Promise<void> =>
       ipcRenderer.invoke('assets:markClean', entries),

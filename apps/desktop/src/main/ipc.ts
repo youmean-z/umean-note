@@ -52,6 +52,7 @@ export function registerDbIpc(): void {
   );
   ipcMain.handle('assets:get', (_event, storageKey: string) => dbApi.assets.get(storageKey));
   ipcMain.handle('assets:listDirty', () => dbApi.assets.listDirty());
+  ipcMain.handle('assets:list', () => dbApi.assets.list());
   ipcMain.handle('assets:applyRemote', (_event, asset: Asset) => dbApi.assets.applyRemote(asset));
   ipcMain.handle('assets:markClean', (_event, entries: Array<{ storageKey: string; version: number }>) =>
     dbApi.assets.markClean(entries),

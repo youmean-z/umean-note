@@ -46,6 +46,8 @@ function AppShell() {
   const [bookPostsToken, setBookPostsToken] = useState(0);
   const [categories, setCategories] = useState<BlogCategory[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [catchUp, setCatchUp] = useState(false);
+  const [imageEpoch, setImageEpoch] = useState(0);
   const categoryWait = useRef<{ resolve: (id: number | null) => void } | null>(null);
 
   const chooseCategory = (list: BlogCategory[]) =>
@@ -170,6 +172,13 @@ function AppShell() {
         },
         onChanged: () => {
           void libraryRef.current.refresh();
+          setImageEpoch((value) => value + 1);
+        },
+        onCatchUp: (active) => {
+          setCatchUp(active);
+        },
+        onCatchUpFailed: () => {
+          setNotice('同步未完成，可先编辑本地笔记');
         },
       });
       syncKick.current = handle.kick;
@@ -293,6 +302,7 @@ function AppShell() {
             syncKick.current();
           }}
           persistRef={persistRef}
+          imageEpoch={imageEpoch}
         />
       ) : (
         <>
@@ -361,6 +371,12 @@ function AppShell() {
       />
       <ItemActionSheet />
       <NoticeModal message={notice} onClose={() => setNotice(null)} />
+      <Modal visible={catchUp} transparent animationType="fade">
+        <View style={styles.catchUpOverlay}>
+          <ActivityIndicator color="#ffffff" />
+          <Text style={styles.catchUpText}>正在同步</Text>
+        </View>
+      </Modal>
       <Modal visible={categories != null} transparent animationType="slide" onRequestClose={() => finishCategory(null)}>
         <Pressable style={styles.sheetBackdrop} onPress={() => finishCategory(null)}>
           <Pressable style={[styles.sheet, { backgroundColor: colors.panel }]} onPress={(event) => event.stopPropagation()}>
@@ -402,6 +418,17 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  catchUpOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    gap: 12,
+  },
+  catchUpText: {
+    color: '#ffffff',
+    fontSize: 16,
   },
   sheetBackdrop: {
     flex: 1,

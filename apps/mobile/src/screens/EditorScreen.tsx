@@ -73,6 +73,7 @@ type EditorScreenProps = {
   onBack: () => void;
   onSaved: () => Promise<unknown>;
   persistRef?: MutableRefObject<(() => Promise<void>) | null>;
+  imageEpoch?: number;
 };
 
 /** 设置变更时用 key 重建，确保 TenTap bridges / 语言表生效 */
@@ -125,6 +126,7 @@ function EditorScreenSession({
   onBack,
   onSaved,
   persistRef,
+  imageEpoch = 0,
   codeBlockLanguages,
 }: EditorScreenSessionProps) {
   const { colors, resolved, readOnly, setReadOnly } = useAppSettings();
@@ -175,6 +177,7 @@ function EditorScreenSession({
     service,
     activeId,
     enabled: true,
+    imageEpoch,
     onSaved,
   });
   scheduleSaveRef.current = scheduleSave;
